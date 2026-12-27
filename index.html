@@ -1,0 +1,11 @@
+<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Москва 1:1</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;touch-action:none;font:14px system-ui,sans-serif}
+canvas{display:block}div{position:fixed;left:12px;color:#fff;background:#6e1f1ccc;padding:8px 12px}
+#hud{top:12px;max-width:55vw}#osm{bottom:12px}nav{position:fixed;right:12px;top:12px;display:grid;gap:8px}button,input{padding:12px;border:0;font:inherit}#q{position:fixed;left:12px;bottom:60px;width:min(70vw,320px)}</style>
+<div id="hud">Загружаю центр Москвы…</div><div id="osm">© участники OpenStreetMap</div>
+<nav><button id="KeyF">Режим</button><button id="KeyT">Время</button><button id="KeyR">Погода</button><button id="KeyE">Пасхалка</button></nav>
+<input id="q" placeholder="Адрес в Москве" enterkeyhint="search">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module" src="./src/main.js"></script>
