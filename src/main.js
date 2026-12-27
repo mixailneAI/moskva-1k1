@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadTile, tileOf, toXY } from './data.js';
-import { build, blocked, night, snow } from './world.js';
+import { build, blocked, night, snow, tick, ground as makeGround } from './world.js';
 import { traffic, weather, sound, eggs } from './life.js';
 
 const $ = id => document.getElementById(id);
@@ -9,10 +9,10 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); document.body.append(re
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(70, 1, .5, 4000);
 const hemi = new THREE.HemisphereLight('#dfeaff', '#6b5f50', 2), sun = new THREE.DirectionalLight('#fff', 1.5);
 sun.position.set(1, 2, 1);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial());
+const ground = makeGround();
 scene.add(hemi, sun, sun.target, ground);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-sun.castShadow = true; ground.receiveShadow = true;
+sun.castShadow = true;
 sun.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -250, right: 250, top: 250, bottom: -250, far: 1500 });
 sun.shadow.bias = -.0005; sun.shadow.normalBias = .6;
@@ -34,7 +34,7 @@ function paint() {
   const col = sky ? new THREE.Color(c).lerp(new THREE.Color('#777f88'), .6 * (1 - n)) : new THREE.Color(c);
   dome.material.uniforms.a.value.copy(col); dome.material.uniforms.b.value.set(sky ? '#59616c' : ['#3f7cc4', '#4b5a8c', '#050a1c'][time]); scene.fog = new THREE.Fog(col, 300, sky ? 900 : 1800);
   hemi.intensity = h; sun.intensity = sky ? s * .3 : s; night.value = n; snow.value = sky === 2 ? 1 : 0;
-  ground.material.color.set(sky === 2 ? '#cfd6e0' : '#8d8a82'); ground.position.y = -.1;
+  ground.position.y = -.1;
 }
 paint(); cam.position.set(500, 90, 200); cam.rotation.order = 'YXZ';
 function setMode() {
@@ -106,7 +106,7 @@ around.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
 function stream() {
   const [ci, cj] = tileOf(cam.position.x, -cam.position.z);
   for (const [k, t] of tiles) if (k !== 'big' && Math.max(Math.abs(t.i - ci), Math.abs(t.j - cj)) > 3) {
-    scene.remove(t.g); t.g.children.forEach(x => { x.geometry.dispose(); x.material.dispose(); }); t.ids.forEach(id => seen.delete(id)); tiles.delete(k);
+    scene.remove(t.g); t.g.children.forEach(x => { if (!x.isInstancedMesh) x.geometry.dispose(); else x.dispose(); }); t.ids.forEach(id => seen.delete(id)); tiles.delete(k);
   }
   if (!tiles.has('big') && !loading.has('big')) load('big');
   for (const [a, b] of around) {
@@ -134,7 +134,7 @@ renderer.setAnimationLoop(() => {
   }
   if (mode === 2 || !blocked(p.x + dx, -p.z)) p.x += dx;
   if (mode === 2 || !blocked(p.x, -(p.z + dz))) p.z += dz;
-  cam.rotation.set(pitch, yaw, 0); dome.position.copy(p); sun.position.set(p.x + 200, 350, p.z + 150); sun.target.position.set(p.x, 0, p.z); ground.position.x = p.x; ground.position.z = p.z;
+  tick.value = clock.elapsedTime; cam.rotation.set(pitch, yaw, 0); dome.position.copy(p); sun.position.set(p.x + 200, 350, p.z + 150); sun.target.position.set(p.x, 0, p.z); ground.position.x = p.x; ground.position.z = p.z;
   move(dt, [...tiles.values()].flatMap(t => t.g.userData.roads), p); fall(dt, sky, p);
   marks.forEach(m => m.rotation.y += dt);
   audio?.set(speed, mode === 1, sky === 1);
