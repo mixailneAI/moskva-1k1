@@ -5,7 +5,8 @@ import osmium
 LAT, LON, K, DY, DX = 55.752, 37.6175, 111320, .006, .01
 KX = K * math.cos(math.radians(LAT))
 KEEP = {'building', 'building:part', 'height', 'building:levels', 'min_height', 'building:min_level', 'roof:shape',
-        'roof:height', 'roof:colour', 'building:colour', 'highway', 'barrier', 'natural', 'leisure', 'area', 'tunnel', 'layer', 'location'}
+        'roof:height', 'roof:colour', 'building:colour', 'highway', 'barrier', 'natural', 'leisure', 'area', 'tunnel', 'layer', 'location',
+        'name', 'shop', 'amenity', 'railway', 'addr:housenumber', 'building:material'}
 tiles, big, count = {}, [], 0
 
 def xy(n):
@@ -25,10 +26,15 @@ def add(item, pts):
         return
     tiles.setdefault(f'{(i0 + i1) // 2}_{(j0 + j1) // 2}', []).append(item)
 
-keys = osmium.filter.KeyFilter('building', 'building:part', 'highway', 'barrier', 'natural', 'leisure')
+keys = osmium.filter.KeyFilter('building', 'building:part', 'highway', 'barrier', 'natural', 'leisure', 'shop', 'amenity', 'railway')
 for o in osmium.FileProcessor(sys.argv[1]).with_areas().with_filter(keys):
     t = {g.k: g.v for g in o.tags if g.k in KEEP}
-    if o.is_way() and ('highway' in t or t.get('barrier') == 'city_wall'):
+    if o.is_node():
+        metro = t.get('railway') == 'subway_entrance'
+        if o.location.valid() and (metro or t.get('name') and ('shop' in t or t.get('amenity') in ('cafe', 'restaurant', 'fast_food', 'pharmacy', 'bank', 'bar'))):
+            p = xy(o.location)
+            add({'id': f'n{o.id}', 't': t, 'pt': p, 'outer': [], 'inner': []}, [p])
+    elif o.is_way() and ('highway' in t or t.get('barrier') == 'city_wall'):
         line = [xy(n) for n in o.nodes if n.location.valid()]
         if len(line) > 1:
             add({'id': f'w{o.id}', 't': t, 'line': line, 'outer': [], 'inner': []}, line)

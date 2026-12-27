@@ -1,13 +1,33 @@
 import * as THREE from 'three';
 import { toXY } from './data.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+function model(parts) {
+  return mergeGeometries(parts.map(([g, color, x, y, z]) => {
+    g = g.index ? g.toNonIndexed() : g;
+    const c = new THREE.Color(color), a = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < a.length; i += 3) c.toArray(a, i);
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return g.translate(x, y, z);
+  }));
+}
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const car = () => model([
+  [box(1.9, .55, 4.4), '#fff', 0, 0, 0], [box(1.75, .55, 2.3), '#223', 0, .52, -.2], [box(1.7, .1, 1.7), '#fff', 0, .84, -.25],
+  ...[[-.9, 1.4], [.9, 1.4], [-.9, -1.4], [.9, -1.4]].flatMap(([x, z]) => [
+    [new THREE.CylinderGeometry(.36, .36, .28, 20).rotateZ(Math.PI / 2), '#111', x, -.28, z],
+    [new THREE.CylinderGeometry(.18, .18, .3, 12).rotateZ(Math.PI / 2), '#aaa', x, -.28, z]]),
+  ...[-.6, .6].flatMap(x => [[box(.4, .16, .05), '#ffe9a0', x, .08, 2.21], [box(.4, .16, .05), '#c00', x, .08, -2.21]])]);
+const person = () => model([
+  [box(.18, .75, .22), '#333', -.13, -.5, 0], [box(.18, .75, .22), '#333', .13, -.5, 0],
+  [new THREE.CapsuleGeometry(.26, .35, 4, 10), '#fff', 0, .2, 0], [new THREE.SphereGeometry(.18, 12, 10), '#e0b090', 0, .8, 0]]);
 export function traffic(scene) {
   const d = new THREE.Object3D();
   const make = (geo, n, walk, colors) => {
-    const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial(), n);
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), n);
     m.frustumCulled = false; scene.add(m);
     return { m, walk, a: Array.from({ length: n }, (_, i) => (m.setColorAt(i, new THREE.Color(colors[i % colors.length])), { v: walk ? 1 + Math.random() : 7 + Math.random() * 8 })) };
   };
-  const groups = [make(new THREE.BoxGeometry(1.9, 1.4, 4.4), 60, false, ['#f2c200', '#eee', '#222', '#a33']), make(new THREE.CapsuleGeometry(.3, 1.1), 120, true, ['#345', '#a44', '#575', '#c96'])];
+  const groups = [make(car(), 60, false, ['#f2c200', '#eee', '#222', '#a33']), make(person(), 120, true, ['#345', '#a44', '#575', '#c96'])];
   return (dt, roads, p) => {
     for (const g of groups) {
       const list = roads.filter(r => r.walk === g.walk);
@@ -21,7 +41,7 @@ export function traffic(scene) {
         }
         const a = c.l[c.k], b = c.l[c.k + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         c.t += c.v * dt / len;
-        d.position.set(a[0] + (b[0] - a[0]) * c.t, g.walk ? 1 : 1.3, -(a[1] + (b[1] - a[1]) * c.t));
+        d.position.set(a[0] + (b[0] - a[0]) * c.t, g.walk ? 1.4 : 1.3, -(a[1] + (b[1] - a[1]) * c.t));
         d.rotation.y = Math.atan2(b[0] - a[0], a[1] - b[1]);
         d.updateMatrix(); g.m.setMatrixAt(i, d.matrix);
         if (c.t >= 1) { c.k++; c.t = 0; }

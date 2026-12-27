@@ -90,11 +90,11 @@ function solid(r) {
     }
 }
 // приглушаем кислотные цвета из разметки
-function tone(color) {
+function tone(color, sat = .65) {
   const c = new THREE.Color('#c9b8a0'), h = {};
   try { c.setStyle(color); } catch {}
   c.getHSL(h, THREE.SRGBColorSpace);
-  return c.setHSL(h.h, h.s * .65, Math.min(.78, Math.max(.22, h.l)), THREE.SRGBColorSpace);
+  return c.setHSL(h.h, h.s * sat, Math.min(.78, Math.max(.22, h.l)), THREE.SRGBColorSpace);
 }
 function paint(g, color, kind = 0) {
   const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
@@ -150,7 +150,7 @@ const walls = ['#c9a45c', '#c08a6a', '#c8bfae', '#9fae9c', '#b9766a', '#d3c08f',
 const roofs = ['#7d3b32', '#56675c', '#6d7075', '#4c5058', '#8a5a40'];
 
 export function build(items) {
-  const group = new THREE.Group(), roads = group.userData.roads = [], houses = [], flat = [], trees = [];
+  const group = new THREE.Group(), roads = group.userData.roads = [], houses = [], flat = [], trees = [], rings = [], signs = group.userData.signs = [];
   items.forEach((f, n) => {
     const t = f.t, seed = Math.abs(Math.round((f.outer[0]?.[0]?.[0] || n) * 7));
     if (t.tunnel || +t.layer < 0 || t.location === 'underground') return;
@@ -160,7 +160,7 @@ export function build(items) {
       if (!walk && t.highway !== 'service') flat.push(ribbon(f.line, big ? 20 : 12, .45, '#8f8a82', 7));
       flat.push(walk ? ribbon(f.line, 2.5, .55, '#9a8d7c', 7) : ribbon(f.line, big ? 14 : 7, .6, '#3b3d42', 6));
       if (big) dashes(f.line);
-      return void roads.push({ line: f.line, walk });
+      return void roads.push({ line: f.line, walk, name: t.name });
     }
     for (const r of f.outer) {
       if (t.natural === 'water') flat.push(slab(r, f.inner, 0, .4, '#2d5a73', 8));
@@ -178,16 +178,24 @@ export function build(items) {
         const min = parseFloat(t.min_height) || (parseFloat(t['building:min_level']) || 0) * 3.2;
         const shaped = /onion|dome|pyramidal|cone/.test(t['roof:shape']);
         const rh = shaped ? Math.min(parseFloat(t['roof:height']) || (h - min) * .5, h - min) : 0;
-        const color = tone(t['building:colour'] || walls[seed % walls.length]);
+        const color = tone(t['building:colour'] || walls[seed % walls.length], t['building:colour'] ? 1 : .65);
+        const mt = t['building:material'];
+        rings.push(r);
+        if (t['addr:housenumber']) signs.push({ ...snap([(r[0][0] + r[1][0]) / 2, (r[0][1] + r[1][1]) / 2], [r]), text: t['addr:housenumber'], type: 'num' });
+        if (t.name && (t.shop || t.amenity)) signs.push({ ...snap(r[0], [r]), text: t.name, type: 'shop' });
         const holy = /church|cathedral|chapel|tower/.test(t.building) || t['building:part'] || shaped;
         const glass = h > 130 || (h > 40 && /office|commercial/.test(t.building));
-        const kind = holy ? (color.r > color.g * 1.8 ? 4 : 0) : glass ? 3 : h >= 25 ? 2 : 1;
+        const kind = mt === 'brick' ? 4 : mt === 'glass' ? 3 : holy ? (color.r > color.g * 1.8 ? 4 : 0) : glass ? 3 : h >= 25 ? 2 : 1;
         houses.push(slab(r, f.inner, min, h - rh, color, kind, t['roof:colour'] || (holy ? null : roofs[seed % roofs.length])));
         if (shaped) houses.push(roof(r, t['roof:shape'], h - rh, rh, tone(t['roof:colour'] || '#' + color.getHexString())));
         if (min < 2) solid(r);
       }
     }
   });
+  for (const f of items) if (f.pt) {
+    if (f.t.railway) signs.push({ x: f.pt[0], y: f.pt[1], text: 'М', type: 'metro' });
+    else { const s = snap(f.pt, rings); if (s.x !== undefined) signs.push({ ...s, text: f.t.name, type: 'shop' }); }
+  }
   for (const list of [houses, flat]) if (list.length) group.add(new THREE.Mesh(mergeGeometries(list), mat));
   group.children.forEach((m, i) => { m.receiveShadow = true; m.castShadow = i === 0 && houses.length > 0; });
   if (trees.length) {
@@ -197,6 +205,20 @@ export function build(items) {
   }
   return group;
 
+  // прижимаем вывеску к ближайшей стене, лицом наружу
+  function snap(p, list) {
+    let best = 25, out = {};
+    for (const r of list) r.forEach((a, i) => {
+      const b = r[(i + 1) % r.length], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+      if (l < 2) return;
+      const k = Math.max(.1, Math.min(.9, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l / l)), x = a[0] + dx * k, y = a[1] + dy * k, d = Math.hypot(p[0] - x, p[1] - y);
+      if (d >= best) return;
+      let nx = dy / l, ny = -dx / l;
+      if (inside([x + nx * .5, y + ny * .5], r)) { nx = -nx; ny = -ny; }
+      best = d; out = { x: x + nx * .2, y: y + ny * .2, angle: Math.atan2(nx, -ny) };
+    });
+    return out;
+  }
   function dashes(line) {
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);

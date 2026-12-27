@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { loadTile, tileOf, toXY } from './data.js';
 import { build, blocked, night, snow, tick, ground as makeGround } from './world.js';
+import { signs } from './signs.js';
 import { traffic, weather, sound, eggs } from './life.js';
 
 const $ = id => document.getElementById(id);
@@ -25,7 +26,8 @@ const dome = new THREE.Mesh(new THREE.SphereGeometry(1000, 24, 12), new THREE.Sh
 dome.renderOrder = -1; dome.frustumCulled = false; scene.add(dome);
 const resize = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
-const move = traffic(scene), fall = weather(scene);
+const move = traffic(scene), fall = weather(scene), showSigns = signs(scene);
+let street = '';
 const marks = eggs.map(e => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(1.5), new THREE.MeshBasicMaterial({ color: '#ffd23f' })); m.position.set(e.p[0], 6, -e.p[1]); scene.add(m); return m; });
 
 let mode = 2, time = 0, sky = 0, speed = 0, yaw = .53, pitch = -.25, audio, egg = -1, note = '', nextChime = 0;
@@ -74,6 +76,14 @@ function drawMap() {
   mc.beginPath(); mc.moveTo(0, -9); mc.lineTo(6, 7); mc.lineTo(-6, 7); mc.fill(); mc.restore();
 }
 setInterval(drawMap, 200);
+setInterval(() => {
+  const p = cam.position, all = [...tiles.values()].map(t => t.g.userData);
+  showSigns(all.flatMap(u => u.signs), p);
+  let best = 40; street = '';
+  for (const u of all) for (const r of u.roads) if (r.name) for (const [x, y] of r.line) {
+    const d = Math.hypot(x - p.x, y + p.z); if (d < best) { best = d; street = r.name; }
+  }
+}, 500);
 $('q').onchange = async e => {
   try {
     const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&bounded=1&viewbox=37.3,55.95,37.9,55.55&q=' + encodeURIComponent(e.target.value))).json();
@@ -140,7 +150,7 @@ renderer.setAnimationLoop(() => {
   audio?.set(speed, mode === 1, sky === 1);
   if (audio && Math.hypot(p.x, p.z) < 600 && clock.elapsedTime > nextChime) { audio.chime(); nextChime = clock.elapsedTime + 60; }
   const near = eggs.find(e => Math.hypot(p.x - e.p[0], -p.z - e.p[1]) < 70);
-  const text = near?.text || note || status || ['Пешком', 'За рулём', 'Полёт'][mode] + '. WASD: движение, мышь: обзор';
+  const text = near?.text || note || status || (street ? street + ' · ' : '') + ['Пешком', 'За рулём', 'Полёт'][mode];
   if ($('hud').textContent !== text) $('hud').textContent = text;
   renderer.render(scene, cam);
 });
