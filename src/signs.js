@@ -24,7 +24,7 @@ export function signs(scene) {
       const s = near[i]; m.visible = !!s; if (!s) return;
       m.material.map = tex(s); m.material.needsUpdate = true;
       if (s.type === 'metro') { m.scale.set(2.5, 2.5, 1); m.position.set(s.x, 4.5, -s.y); m.rotation.y = Math.atan2(p.x - s.x, p.z + s.y); }
-      else { m.scale.set(s.type === 'num' ? 1.4 : 4.5, s.type === 'num' ? .7 : .75, 1); m.position.set(s.x, s.type === 'num' ? 4.6 : 3.5, -s.y); m.rotation.y = s.angle; }
+      else { m.scale.set(s.type === 'num' ? 1.4 : 4.5, s.type === 'num' ? .7 : .75, 1); m.position.set(s.x, s.h || (s.type === 'num' ? 4.6 : 3.5), -s.y); m.rotation.y = s.angle; }
     });
   };
 }

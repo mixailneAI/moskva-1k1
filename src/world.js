@@ -41,6 +41,8 @@ float glow=0.;
       glass=mix(glass,vec3(.35,.3,.22),step(.85,r));
       float area=(o.y-o.x)*(o.w-o.z), w=mix(win,area,far);
       col=mix(col,glass,w);
+      col*=1.-.45*win*(1.-far)*step(o.w-.09,f.y);
+      col=mix(col,vec3(.72),band(f.x,o.x-.05,o.y+.05,d.x)*band(f.y,o.z-.06,o.z,d.y)*(1.-far));
       col=mix(col,vec3(.6),band(f.x,.485,.515,d.x)*win*(1.-far)*(k==3?0.:.7));
       glow=w*mix(step(.6,r),.4,far)*night;
       if(wp.y<3.8 && k!=3 && s!=2){
@@ -60,9 +62,7 @@ float glow=0.;
     col*=.75+.35*a+.2*b;
     col+=vec3(.25,.35,.45)*smoothstep(.62,.9,a*b+.25)*(1.-night*.8);
   } else if(k==9 || k==10){
-    float patchy=vnoise(wp.xz/28.)*.7+vnoise(wp.xz/7.)*.3;
-    if(k==10) col=mix(col,vec3(.07,.13,.035),smoothstep(.48,.6,patchy));
-    col*=.75+.5*vnoise(wp.xz/3.)+(vnoise(wp.xz*2.5)-.5)*.5*near;
+    col*=k==10 ? .95+.1*vnoise(wp.xz/6.)+(vnoise(wp.xz*2.5)-.5)*.15*near : .85+.3*vnoise(wp.xz/3.)+(vnoise(wp.xz*2.5)-.5)*.4*near;
   } else if((k<=3||k==5||k==12) && wp.y>2.){
     col*=1.-.3*band(fract((wp.x+wp.z)/1.4),.85,1.,.04)*near;
     col*=.85+.3*vnoise(wp.xz*.25);
@@ -97,7 +97,7 @@ function tone(color, sat = .65) {
   const c = new THREE.Color('#c9b8a0'), h = {};
   try { c.setStyle(color); } catch {}
   c.getHSL(h, THREE.SRGBColorSpace);
-  return c.setHSL(h.h, h.s * sat, Math.min(.78, Math.max(.22, h.l)), THREE.SRGBColorSpace);
+  return c.setHSL(h.h, h.s * sat * .7, Math.min(.72, Math.max(.28, h.l)), THREE.SRGBColorSpace);
 }
 function paint(g, color, kind = 0) {
   const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
@@ -180,19 +180,21 @@ export function build(items) {
         // типовые серии: по design:ref, иначе по этажности жилого дома
         const lv = +t['building:levels'], ref = t['design:ref'] || '', flats = /apartments|residential/.test(t.building);
         const series = /[ПP]-?44/i.test(ref) || flats && !ref && lv >= 14 && lv <= 22 ? 12 : /1-?(510|515|447|511|464)|К-?7/i.test(ref) || flats && lv === 5 ? 5 : 0;
-        const h = parseFloat(t.height) || (series && lv ? lv * 2.8 + 1 : (lv || 3 + seed % 3) * 3.2);
+        const area = Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+        const small = !t.height && !lv && !t['building:part'] && (area < 70 || /kiosk|garage|shed|roof|service|gazebo|toilets/.test(t.building));
+        const h = small ? 3.2 : parseFloat(t.height) || (series && lv ? lv * 2.8 + 1 : (lv || 3 + seed % 3) * 3.2);
         const min = parseFloat(t.min_height) || (parseFloat(t['building:min_level']) || 0) * 3.2;
         const shaped = /onion|dome|pyramidal|cone/.test(t['roof:shape']);
         const rh = shaped ? Math.min(parseFloat(t['roof:height']) || (h - min) * .5, h - min) : 0;
         const color = tone(t['building:colour'] || (series === 12 ? '#d6c4a4' : series === 5 ? ['#d5cfc0', '#cfb27c', '#c7c4bb'][seed % 3] : walls[seed % walls.length]), t['building:colour'] ? 1 : .65);
         const mt = t['building:material'];
-        rings.push(r);
+        if (!(parseFloat(t.min_height) > 0)) rings.push(r);
         if (t['addr:housenumber']) signs.push({ ...snap([(r[0][0] + r[1][0]) / 2, (r[0][1] + r[1][1]) / 2], [r]), text: t['addr:housenumber'], type: 'num' });
         if (t.name && (t.shop || t.amenity)) signs.push({ ...snap(r[0], [r]), text: t.name, type: 'shop' });
         const holy = /church|cathedral|chapel|tower/.test(t.building) || t['building:part'] || shaped;
         const glass = h > 130 || (h > 40 && /office|commercial/.test(t.building));
-        const kind = series || (mt === 'brick' ? 4 : mt === 'glass' ? 3 : holy ? (color.r > color.g * 1.8 ? 4 : 0) : glass ? 3 : h >= 25 ? 2 : 1);
-        houses.push(slab(r, f.inner, min, h - rh, color, kind, t['roof:colour'] || (holy ? null : roofs[seed % roofs.length])));
+        const kind = small ? 0 : series || (mt === 'brick' ? 4 : mt === 'glass' ? 3 : holy ? (color.r > color.g * 1.8 ? (area > 150 ? 1 : 4) : 0) : glass ? 3 : h >= 25 ? 2 : 1);
+        houses.push(slab(r, f.inner, min, h - rh, color, kind, t['roof:colour'] || (holy ? (color.r > color.g * 1.8 && area > 150 ? '#9aa3a8' : null) : roofs[seed % roofs.length])));
         if (shaped) houses.push(roof(r, t['roof:shape'], h - rh, rh, tone(t['roof:colour'] || '#' + color.getHexString())));
         if (series) details(r, h, series, color);
         if (min < 2) solid(r);
@@ -200,11 +202,14 @@ export function build(items) {
     }
   });
   for (const f of items) if (f.pt) {
-    if (f.t.railway) signs.push({ x: f.pt[0], y: f.pt[1], text: 'М', type: 'metro' });
+    if (f.t.highway === 'bus_stop') shelter(f.pt, f.t.name);
+    else if (f.t.railway) signs.push({ x: f.pt[0], y: f.pt[1], text: 'М', type: 'metro' });
     else { const s = snap(f.pt, rings); if (s.x !== undefined) signs.push({ ...s, text: f.t.name, type: 'shop' }); }
   }
+  group.userData.signs = signs.filter(s => s.x !== undefined);
   for (const list of [houses, flat]) if (list.length) group.add(new THREE.Mesh(mergeGeometries(list), mat));
   group.children.forEach((m, i) => { m.receiveShadow = true; m.castShadow = i === 0 && houses.length > 0; });
+  for (let i = trees.length; i--;) if (blocked(...trees[i])) trees.splice(i, 1);
   if (trees.length) {
     const m = new THREE.InstancedMesh(tree, leaves, trees.length), d = new THREE.Object3D();
     trees.forEach(([x, y], i) => { d.position.set(x, 0, -y); d.scale.setScalar(.7 + (i * 37 % 10) / 14); d.updateMatrix(); m.setMatrixAt(i, d.matrix); });
@@ -214,11 +219,11 @@ export function build(items) {
 
   // прижимаем вывеску к ближайшей стене, лицом наружу
   function snap(p, list) {
-    let best = 25, out = {};
+    let best = 8, out = {};
     for (const r of list) r.forEach((a, i) => {
       const b = r[(i + 1) % r.length], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
-      if (l < 2) return;
-      const k = Math.max(.1, Math.min(.9, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l / l)), x = a[0] + dx * k, y = a[1] + dy * k, d = Math.hypot(p[0] - x, p[1] - y);
+      if (l < 6) return;
+      const k = Math.max(2.5 / l, Math.min(1 - 2.5 / l, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l / l)), x = a[0] + dx * k, y = a[1] + dy * k, d = Math.hypot(p[0] - x, p[1] - y);
       if (d >= best) return;
       let nx = dy / l, ny = -dx / l;
       if (inside([x + nx * .5, y + ny * .5], r)) { nx = -nx; ny = -ny; }
@@ -244,6 +249,24 @@ export function build(items) {
         else for (let y = 3.5; y < h - 2; y += 2.8) add(d, .4, y, 2.8, 1, .8, '#d8d4c8');
       }
     });
+  }
+  function shelter([x, y], name) {
+    let best = 30, u;
+    for (const { line, walk } of roads) if (!walk) for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1], line[i]], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      const k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l / l)), px = a[0] + dx * k - x, py = a[1] + dy * k - y, d = Math.hypot(px, py);
+      if (d < best) { best = d; u = [dx / l, dy / l, px, py]; }
+    }
+    if (!u) return;
+    const [ux, uy, px, py] = u;
+    let nx = -uy, ny = ux;
+    if (nx * px + ny * py < 0) { nx = -nx; ny = -ny; }
+    const add = (s, out, up, w, h, d, col, kind = 0) => houses.push(paint(new THREE.BoxGeometry(w, h, d).toNonIndexed().rotateY(Math.atan2(uy, ux))
+      .translate(x + ux * s + nx * out, up, -(y + uy * s + ny * out)), col, kind));
+    add(0, -.8, 1.6, 4, 2, .1, '#7fa6b8', 3); add(0, 0, 2.95, 4.4, .15, 1.9, '#3a3f46');
+    for (const s of [-2, 2]) add(s, -.8, 1.5, .14, 2.9, .14, '#2b2f36');
+    add(0, -.45, 1, 3, .1, .5, '#8a6a45');
+    if (name) signs.push({ x: x - nx * .68, y: y - ny * .68, h: 2.55, angle: Math.atan2(nx, -ny), text: name, type: 'shop' });
   }
   function dashes(line) {
     for (let i = 1; i < line.length; i++) {

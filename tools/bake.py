@@ -31,7 +31,7 @@ for o in osmium.FileProcessor(sys.argv[1]).with_areas().with_filter(keys):
     t = {g.k: g.v for g in o.tags if g.k in KEEP}
     if o.is_node():
         metro = t.get('railway') == 'subway_entrance'
-        if o.location.valid() and (metro or t.get('name') and ('shop' in t or t.get('amenity') in ('cafe', 'restaurant', 'fast_food', 'pharmacy', 'bank', 'bar'))):
+        if o.location.valid() and (metro or t.get('highway') == 'bus_stop' or t.get('name') and ('shop' in t or t.get('amenity') in ('cafe', 'restaurant', 'fast_food', 'pharmacy', 'bank', 'bar'))):
             p = xy(o.location)
             add({'id': f'n{o.id}', 't': t, 'pt': p, 'outer': [], 'inner': []}, [p])
     elif o.is_way() and ('highway' in t or t.get('barrier') == 'city_wall'):

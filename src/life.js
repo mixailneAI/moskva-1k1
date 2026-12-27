@@ -20,6 +20,8 @@ const car = () => model([
 const person = () => model([
   [box(.18, .75, .22), '#333', -.13, -.5, 0], [box(.18, .75, .22), '#333', .13, -.5, 0],
   [new THREE.CapsuleGeometry(.26, .35, 4, 10), '#fff', 0, .2, 0], [new THREE.SphereGeometry(.18, 12, 10), '#e0b090', 0, .8, 0]]);
+const bus = () => model([[box(2.6, 2.5, 11), '#fff', 0, 0, 0], [box(2.66, 1, 10), '#223', 0, .45, 0], [box(2.4, .25, 9), '#ddd', 0, 1.35, 0],
+  ...[[-1.25, 3.8], [1.25, 3.8], [-1.25, -3.8], [1.25, -3.8]].map(([x, z]) => [new THREE.CylinderGeometry(.55, .55, .35, 18).rotateZ(Math.PI / 2), '#111', x, -1.2, z])]);
 export function traffic(scene) {
   const d = new THREE.Object3D();
   const make = (geo, n, walk, colors) => {
@@ -27,7 +29,7 @@ export function traffic(scene) {
     m.frustumCulled = false; scene.add(m);
     return { m, walk, a: Array.from({ length: n }, (_, i) => (m.setColorAt(i, new THREE.Color(colors[i % colors.length])), { v: walk ? 1 + Math.random() : 7 + Math.random() * 8 })) };
   };
-  const groups = [make(car(), 60, false, ['#f2c200', '#eee', '#222', '#a33']), make(person(), 120, true, ['#345', '#a44', '#575', '#c96'])];
+  const groups = [make(bus(), 10, false, ['#2b7bd6']), make(car(), 60, false, ['#f2c200', '#eee', '#222', '#a33']), make(person(), 120, true, ['#345', '#a44', '#575', '#c96'])];
   return (dt, roads, p) => {
     for (const g of groups) {
       const list = roads.filter(r => r.walk === g.walk);
@@ -41,7 +43,8 @@ export function traffic(scene) {
         }
         const a = c.l[c.k], b = c.l[c.k + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         c.t += c.v * dt / len;
-        d.position.set(a[0] + (b[0] - a[0]) * c.t, g.walk ? 1.4 : 1.3, -(a[1] + (b[1] - a[1]) * c.t));
+        const o = g.walk ? 0 : 1.9 / len; // правая полоса
+        d.position.set(a[0] + (b[0] - a[0]) * c.t + (b[1] - a[1]) * o, g.walk ? 1.4 : g.a.length < 20 ? 2.35 : 1.3, -(a[1] + (b[1] - a[1]) * c.t - (b[0] - a[0]) * o));
         d.rotation.y = Math.atan2(b[0] - a[0], a[1] - b[1]);
         d.updateMatrix(); g.m.setMatrixAt(i, d.matrix);
         if (c.t >= 1) { c.k++; c.t = 0; }
@@ -75,15 +78,3 @@ export function sound() {
   });
   return { chime, set(speed, car, rain) { lp.frequency.value = rain ? 3000 : 300; ng.gain.value = rain ? .12 : .05; osc.frequency.value = 45 + Math.abs(speed) * 5; eg.gain.value = car ? .04 : 0; } };
 }
-export const eggs = [
-  [55.7638, 37.592, 'Патриаршие: гражданин в берете и очень большой кот ищут трамвай.'],
-  [55.7566, 37.6225, 'Очередь потереть нос бронзовой собаке. Экзамен сам себя не сдаст.'],
-  [55.7156, 37.8176, 'Выхино, час пик. Вы уже в вагоне, хотя не собирались.'],
-  [55.74, 37.533, 'Кутузовский перекрыт. Кортеж будет «через пять минут» уже сорок.'],
-  [55.761, 37.642, 'Чистые пруды: трамвай ждут все, приходят три сразу.'],
-  [55.764, 37.606, 'Плитку уложили отлично. Поэтому сейчас переложат.'],
-  [55.7101, 37.542, 'Воробьёвы горы: салют виден всем, кроме того, кто отошёл за шаурмой.'],
-  [55.7494, 37.5912, 'Арбат: художник рисует вас за пять минут и похожего человека.'],
-  [55.751, 37.6278, 'Парящий мост. Парит в основном фотограф.'],
-  [55.7312, 37.601, 'Парк Горького: самокатчик уступил дорогу. Свидетели не верят.']
-].map(([lat, lon, text]) => ({ p: toXY(lat, lon), text }));

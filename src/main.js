@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { loadTile, tileOf, toXY } from './data.js';
 import { build, blocked, night, snow, tick, ground as makeGround } from './world.js';
 import { signs } from './signs.js';
-import { traffic, weather, sound, eggs } from './life.js';
+import { traffic, weather, sound } from './life.js';
 
 const $ = id => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); document.body.append(renderer.domElement);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); document.body.append(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(70, 1, .5, 4000);
 const hemi = new THREE.HemisphereLight('#dfeaff', '#6b5f50', 2), sun = new THREE.DirectionalLight('#fff', 1.5);
 sun.position.set(1, 2, 1);
@@ -28,7 +28,6 @@ const resize = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = i
 addEventListener('resize', resize); resize();
 const move = traffic(scene), fall = weather(scene), showSigns = signs(scene);
 let street = '';
-const marks = eggs.map(e => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(1.5), new THREE.MeshBasicMaterial({ color: '#ffd23f' })); m.position.set(e.p[0], 6, -e.p[1]); scene.add(m); return m; });
 
 let mode = 2, time = 0, sky = 0, speed = 0, yaw = .53, pitch = -.25, audio, egg = -1, note = '', nextChime = 0;
 function paint() {
@@ -48,7 +47,6 @@ function setMode() {
 }
 const actions = {
   KeyF: setMode, KeyT: () => { time = (time + 1) % 3; paint(); }, KeyR: () => { sky = (sky + 1) % 3; paint(); },
-  KeyE: () => { egg = (egg + 1) % eggs.length; const [x, y] = eggs[egg].p; mode = 2; cam.position.set(x, 30, -y + 45); yaw = 0; pitch = -.5; }
 };
 const keys = {}, touches = new Map();
 const wake = () => audio ||= sound();
@@ -71,7 +69,6 @@ function drawMap() {
   mc.fillStyle = '#26231f'; mc.fillRect(0, 0, 150, 150); mc.strokeStyle = '#cfc8bb'; mc.beginPath();
   for (const t of tiles.values()) for (const r of t.g.userData.roads) if (!r.walk) r.line.forEach(([x, y], i) => mc[i ? 'lineTo' : 'moveTo'](75 + (x - p.x) * Z, 75 - (y + p.z) * Z));
   mc.stroke(); mc.fillStyle = '#ffd23f';
-  for (const e of eggs) mc.fillRect(73 + (e.p[0] - p.x) * Z, 73 - (e.p[1] + p.z) * Z, 5, 5);
   mc.save(); mc.translate(75, 75); mc.rotate(-yaw); mc.fillStyle = '#ff5a4a';
   mc.beginPath(); mc.moveTo(0, -9); mc.lineTo(6, 7); mc.lineTo(-6, 7); mc.fill(); mc.restore();
 }
@@ -147,11 +144,9 @@ renderer.setAnimationLoop(() => {
   if (mode === 2 || !blocked(p.x, -(p.z + dz))) p.z += dz;
   tick.value = clock.elapsedTime; cam.rotation.set(pitch, yaw, 0); dome.position.copy(p); sun.position.set(p.x + 200, 350, p.z + 150); sun.target.position.set(p.x, 0, p.z); ground.position.x = p.x; ground.position.z = p.z;
   move(dt, [...tiles.values()].flatMap(t => t.g.userData.roads), p); fall(dt, sky, p);
-  marks.forEach(m => m.rotation.y += dt);
   audio?.set(speed, mode === 1, sky === 1);
   if (audio && Math.hypot(p.x, p.z) < 600 && clock.elapsedTime > nextChime) { audio.chime(); nextChime = clock.elapsedTime + 60; }
-  const near = eggs.find(e => Math.hypot(p.x - e.p[0], -p.z - e.p[1]) < 70);
-  const text = near?.text || note, hud = $('hud');
+  const text = note, hud = $('hud');
   hud.hidden = !text; if (hud.textContent !== text) hud.textContent = text;
   renderer.render(scene, cam);
 });
