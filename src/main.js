@@ -83,6 +83,7 @@ setInterval(() => {
   for (const u of all) for (const r of u.roads) if (r.name) for (const [x, y] of r.line) {
     const d = Math.hypot(x - p.x, y + p.z); if (d < best) { best = d; street = r.name; }
   }
+  $('q').placeholder = street || 'Адрес в Москве';
 }, 500);
 $('q').onchange = async e => {
   try {
@@ -90,7 +91,7 @@ $('q').onchange = async e => {
     if (!r[0]) note = 'Адрес не найден';
     else { const [x, y] = toXY(+r[0].lat, +r[0].lon); mode = 2; cam.position.set(x, 80, -y + 100); yaw = 0; pitch = -.6; note = ''; }
   } catch { note = 'Поиск сейчас недоступен'; }
-  e.target.blur();
+  e.target.blur(); if (note) setTimeout(() => note = '', 4000);
 };
 const el = renderer.domElement;
 el.onpointerdown = e => { wake(); $('q').blur(); el.setPointerCapture(e.pointerId); touches.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, stick: e.pointerType === 'touch' && e.clientX < innerWidth / 2 }); };
@@ -150,7 +151,7 @@ renderer.setAnimationLoop(() => {
   audio?.set(speed, mode === 1, sky === 1);
   if (audio && Math.hypot(p.x, p.z) < 600 && clock.elapsedTime > nextChime) { audio.chime(); nextChime = clock.elapsedTime + 60; }
   const near = eggs.find(e => Math.hypot(p.x - e.p[0], -p.z - e.p[1]) < 70);
-  const text = near?.text || note || status || (street ? street + ' · ' : '') + ['Пешком', 'За рулём', 'Полёт'][mode];
-  if ($('hud').textContent !== text) $('hud').textContent = text;
+  const text = near?.text || note, hud = $('hud');
+  hud.hidden = !text; if (hud.textContent !== text) hud.textContent = text;
   renderer.render(scene, cam);
 });

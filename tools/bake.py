@@ -6,7 +6,7 @@ LAT, LON, K, DY, DX = 55.752, 37.6175, 111320, .006, .01
 KX = K * math.cos(math.radians(LAT))
 KEEP = {'building', 'building:part', 'height', 'building:levels', 'min_height', 'building:min_level', 'roof:shape',
         'roof:height', 'roof:colour', 'building:colour', 'highway', 'barrier', 'natural', 'leisure', 'area', 'tunnel', 'layer', 'location',
-        'name', 'shop', 'amenity', 'railway', 'addr:housenumber', 'building:material'}
+        'name', 'shop', 'amenity', 'railway', 'addr:housenumber', 'building:material', 'design:ref'}
 tiles, big, count = {}, [], 0
 
 def xy(n):

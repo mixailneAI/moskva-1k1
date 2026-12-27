@@ -24,15 +24,18 @@ float glow=0.;
       float joint=1.-band(f.x,.04,.96,.02)*band(f.y,.08,.92,.04);
       col*=1.+(h21(floor(b))-.5)*.5*near;
       col=mix(col,vec3(.45,.36,.3),joint*.6*near);
-    } else if(k>=1 && k<=3){
-      vec2 size=k==2?vec2(3.2,2.8):k==3?vec2(1.8,3.6):vec2(2.8,3.4);
+    } else if((k>=1 && k<=3) || k==5 || k==12){
+      int s=(k==5||k==12)?2:k;
+      vec2 size=s==2?vec2(3.2,2.8):k==3?vec2(1.8,3.6):vec2(2.8,3.4);
       vec2 c=vec2(along,wp.y)/size, f=fract(c), d=fwidth(c)+.001;
       float far=clamp(max(d.x,d.y)*3.-.6,0.,1.), r=h21(floor(c));
-      vec4 o=k==2?vec4(.18,.82,.3,.76):k==3?vec4(.04,.96,.05,.95):vec4(.3,.7,.22,.78);
+      vec4 o=s==2?vec4(.18,.82,.3,.76):k==3?vec4(.04,.96,.05,.95):vec4(.3,.7,.22,.78);
       float win=band(f.x,o.x,o.y,d.x)*band(f.y,o.z,o.w,d.y);
       float frame=band(f.x,o.x-.07,o.y+.07,d.x)*band(f.y,o.z-.06,o.w+.07,d.y)-win;
       if(k==1){ col=mix(col,vec3(.72,.68,.6),clamp(frame,0.,1.)*(1.-far)); col=mix(col,vec3(.7,.66,.58),band(f.y,.93,1.01,d.y)*(1.-far)); }
-      if(k==2){ col*=1.-.35*(1.-band(f.x,.025,.975,d.x)*band(f.y,.035,.965,d.y))*(1.-far);
+      if(k==12) col=mix(col,vec3(.22,.09,.05),max(step(mod(floor(c.x),4.),.5),step(f.y,.12))*(1.-far*.5));
+      if(k==5) col=mix(col,col*.6,step(mod(floor(c.x),6.),.5));
+      if(s==2){ col*=1.-.35*(1.-band(f.x,.025,.975,d.x)*band(f.y,.035,.965,d.y))*(1.-far);
         if(mod(floor(c.x),3.)<1.) col=mix(col,col*1.35,band(f.y,.06,.42,d.y)*(1.-far)); }
       vec3 glass=mix(vec3(.02,.045,.08),vec3(.22,.36,.52),clamp(f.y*.5+vnoise(c*.23)*.8-.3,0.,1.));
       glass=mix(glass,vec3(.35,.3,.22),step(.85,r));
@@ -40,7 +43,7 @@ float glow=0.;
       col=mix(col,glass,w);
       col=mix(col,vec3(.6),band(f.x,.485,.515,d.x)*win*(1.-far)*(k==3?0.:.7));
       glow=w*mix(step(.6,r),.4,far)*night;
-      if(wp.y<3.8 && k!=3){
+      if(wp.y<3.8 && k!=3 && s!=2){
         float shop=band(fract(along/4.5),.12,.88,.02)*band(wp.y,.5,3.1,.05);
         col=mix(diffuseColor.rgb*.45,vec3(.03,.05,.07),shop); glow=shop*.7*night;
       }
@@ -60,7 +63,7 @@ float glow=0.;
     float patchy=vnoise(wp.xz/28.)*.7+vnoise(wp.xz/7.)*.3;
     if(k==10) col=mix(col,vec3(.07,.13,.035),smoothstep(.48,.6,patchy));
     col*=.75+.5*vnoise(wp.xz/3.)+(vnoise(wp.xz*2.5)-.5)*.5*near;
-  } else if(k<=3 && wp.y>2.){
+  } else if((k<=3||k==5||k==12) && wp.y>2.){
     col*=1.-.3*band(fract((wp.x+wp.z)/1.4),.85,1.,.04)*near;
     col*=.85+.3*vnoise(wp.xz*.25);
   }
@@ -174,20 +177,24 @@ export function build(items) {
           }
       } else if (t.building || t['building:part']) {
         if (t.hasparts) { solid(r); continue; }
-        const h = parseFloat(t.height) || (parseFloat(t['building:levels']) || 3 + seed % 3) * 3.2;
+        // типовые серии: по design:ref, иначе по этажности жилого дома
+        const lv = +t['building:levels'], ref = t['design:ref'] || '', flats = /apartments|residential/.test(t.building);
+        const series = /[ПP]-?44/i.test(ref) || flats && !ref && lv >= 14 && lv <= 22 ? 12 : /1-?(510|515|447|511|464)|К-?7/i.test(ref) || flats && lv === 5 ? 5 : 0;
+        const h = parseFloat(t.height) || (series && lv ? lv * 2.8 + 1 : (lv || 3 + seed % 3) * 3.2);
         const min = parseFloat(t.min_height) || (parseFloat(t['building:min_level']) || 0) * 3.2;
         const shaped = /onion|dome|pyramidal|cone/.test(t['roof:shape']);
         const rh = shaped ? Math.min(parseFloat(t['roof:height']) || (h - min) * .5, h - min) : 0;
-        const color = tone(t['building:colour'] || walls[seed % walls.length], t['building:colour'] ? 1 : .65);
+        const color = tone(t['building:colour'] || (series === 12 ? '#d6c4a4' : series === 5 ? ['#d5cfc0', '#cfb27c', '#c7c4bb'][seed % 3] : walls[seed % walls.length]), t['building:colour'] ? 1 : .65);
         const mt = t['building:material'];
         rings.push(r);
         if (t['addr:housenumber']) signs.push({ ...snap([(r[0][0] + r[1][0]) / 2, (r[0][1] + r[1][1]) / 2], [r]), text: t['addr:housenumber'], type: 'num' });
         if (t.name && (t.shop || t.amenity)) signs.push({ ...snap(r[0], [r]), text: t.name, type: 'shop' });
         const holy = /church|cathedral|chapel|tower/.test(t.building) || t['building:part'] || shaped;
         const glass = h > 130 || (h > 40 && /office|commercial/.test(t.building));
-        const kind = mt === 'brick' ? 4 : mt === 'glass' ? 3 : holy ? (color.r > color.g * 1.8 ? 4 : 0) : glass ? 3 : h >= 25 ? 2 : 1;
+        const kind = series || (mt === 'brick' ? 4 : mt === 'glass' ? 3 : holy ? (color.r > color.g * 1.8 ? 4 : 0) : glass ? 3 : h >= 25 ? 2 : 1);
         houses.push(slab(r, f.inner, min, h - rh, color, kind, t['roof:colour'] || (holy ? null : roofs[seed % roofs.length])));
         if (shaped) houses.push(roof(r, t['roof:shape'], h - rh, rh, tone(t['roof:colour'] || '#' + color.getHexString())));
+        if (series) details(r, h, series, color);
         if (min < 2) solid(r);
       }
     }
@@ -218,6 +225,25 @@ export function build(items) {
       best = d; out = { x: x + nx * .2, y: y + ny * .2, angle: Math.atan2(nx, -ny) };
     });
     return out;
+  }
+  // подъезды с козырьками, балконы и эркеры на двух длинных сторонах
+  function details(r, h, series, color) {
+    const sides = r.map((a, i) => [a, r[(i + 1) % r.length]]).map(([a, b]) => ({ a, b, l: Math.hypot(b[0] - a[0], b[1] - a[1]) }))
+      .filter(e => e.l > 20).sort((p, q) => q.l - p.l).slice(0, 2);
+    sides.forEach(({ a, b, l }, side) => {
+      const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l;
+      let nx = uy, ny = -ux;
+      if (inside([(a[0] + b[0]) / 2 + nx, (a[1] + b[1]) / 2 + ny], r)) { nx = -nx; ny = -ny; }
+      const add = (d, out, y, w, ht, dp, col, kind = 0) => {
+        if (houses.length < 4000) houses.push(paint(new THREE.BoxGeometry(w, ht, dp).toNonIndexed().rotateY(Math.atan2(uy, ux))
+          .translate(a[0] + ux * d + nx * out, y, -(a[1] + uy * d + ny * out)), col, kind));
+      };
+      for (let d = 7; d < l - 4; d += side ? 9.6 : 15) {
+        if (!side) { add(d, .1, 1.2, 1.6, 2.4, .2, '#3a2a22'); add(d, .8, 2.8, 3, .2, 1.6, '#6d6d6d'); }
+        else if (series === 12) add(d, .5, (h + 3) / 2, 3.2, h - 3, 1, color, 12);
+        else for (let y = 3.5; y < h - 2; y += 2.8) add(d, .4, y, 2.8, 1, .8, '#d8d4c8');
+      }
+    });
   }
   function dashes(line) {
     for (let i = 1; i < line.length; i++) {
