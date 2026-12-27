@@ -14,7 +14,11 @@ export function traffic(scene) {
       g.m.visible = !!list.length;
       if (!list.length) continue;
       g.a.forEach((c, i) => {
-        if (!c.l || c.k >= c.l.length - 1 || Math.hypot(d.position.x - p.x, 0) > 1e5) { c.l = list[Math.random() * list.length | 0].line; c.k = 0; c.t = 0; }
+        const far = q => Math.hypot(q[0] - p.x, q[1] + p.z) > 500;
+        if (!c.l || c.k >= c.l.length - 1 || far(c.l[c.k])) {
+          for (let n = 0; n < 30; n++) { c.l = list[Math.random() * list.length | 0].line; c.k = Math.random() * (c.l.length - 1) | 0; if (!far(c.l[c.k])) break; }
+          c.t = 0;
+        }
         const a = c.l[c.k], b = c.l[c.k + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         c.t += c.v * dt / len;
         d.position.set(a[0] + (b[0] - a[0]) * c.t, g.walk ? 1 : 1.3, -(a[1] + (b[1] - a[1]) * c.t));

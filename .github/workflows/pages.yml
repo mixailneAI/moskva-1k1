@@ -1,0 +1,17 @@
+name: pages
+on: { push: { branches: [main] }, workflow_dispatch: {} }
+permissions: { contents: read, pages: write, id-token: write }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install osmium
+      - run: curl -fL --retry 3 -o /tmp/moscow.pbf https://download.openstreetmap.fr/extracts/russia/central_federal_district/moscow-latest.osm.pbf
+      - run: python3 tools/bake.py /tmp/moscow.pbf
+      - uses: actions/upload-pages-artifact@v4
+        with: { path: . }
+      - uses: actions/deploy-pages@v4

@@ -10,7 +10,19 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(70, 1, .5, 40
 const hemi = new THREE.HemisphereLight('#dfeaff', '#6b5f50', 2), sun = new THREE.DirectionalLight('#fff', 1.5);
 sun.position.set(1, 2, 1);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial());
-scene.add(hemi, sun, ground);
+scene.add(hemi, sun, sun.target, ground);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+sun.castShadow = true; ground.receiveShadow = true;
+sun.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
+Object.assign(sun.shadow.camera, { left: -250, right: 250, top: 250, bottom: -250, far: 1500 });
+sun.shadow.bias = -.0005; sun.shadow.normalBias = .6;
+const dome = new THREE.Mesh(new THREE.SphereGeometry(1000, 24, 12), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthTest: false, depthWrite: false,
+  uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() } },
+  vertexShader: 'varying float h; void main(){h=normalize(position).y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: 'uniform vec3 a,b; varying float h; void main(){gl_FragColor=vec4(mix(a,b,pow(clamp(h,0.,1.),.6)),1.);\n#include <colorspace_fragment>\n}'
+}));
+dome.renderOrder = -1; dome.frustumCulled = false; scene.add(dome);
 const resize = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 const move = traffic(scene), fall = weather(scene);
@@ -20,7 +32,7 @@ let mode = 2, time = 0, sky = 0, speed = 0, yaw = .53, pitch = -.25, audio, egg 
 function paint() {
   const [c, h, s, n] = [['#a9c8e8', 2, 1.5, 0], ['#e8976a', 1.1, 1.2, .5], ['#0d1430', .5, .15, 1]][time];
   const col = sky ? new THREE.Color(c).lerp(new THREE.Color('#777f88'), .6 * (1 - n)) : new THREE.Color(c);
-  scene.background = col; scene.fog = new THREE.Fog(col, 300, sky ? 900 : 1800);
+  dome.material.uniforms.a.value.copy(col); dome.material.uniforms.b.value.set(sky ? '#59616c' : ['#3f7cc4', '#4b5a8c', '#050a1c'][time]); scene.fog = new THREE.Fog(col, 300, sky ? 900 : 1800);
   hemi.intensity = h; sun.intensity = sky ? s * .3 : s; night.value = n; snow.value = sky === 2 ? 1 : 0;
   ground.material.color.set(sky === 2 ? '#cfd6e0' : '#8d8a82'); ground.position.y = -.1;
 }
@@ -40,7 +52,28 @@ const keys = {}, touches = new Map();
 const wake = () => audio ||= sound();
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; wake(); keys[e.code] = 1; if (!e.repeat) actions[e.code]?.(); });
 addEventListener('keyup', e => keys[e.code] = 0);
-for (const b of document.querySelectorAll('button')) b.onclick = () => { wake(); actions[b.id](); b.blur(); };
+for (const b of document.querySelectorAll('button')) b.onclick = () => { wake(); actions[b.id]?.(); b.blur(); };
+for (const id of ['Space', 'KeyC']) {
+  const b = $(id);
+  b.onpointerdown = () => keys[id] = 1;
+  b.onpointerup = b.onpointerleave = b.onpointercancel = () => keys[id] = 0;
+}
+const map = $('map'), mc = map.getContext('2d'), Z = .15;
+map.onpointerdown = e => {
+  const r = map.getBoundingClientRect(), k = map.width / r.width;
+  cam.position.x += ((e.clientX - r.left) * k - 75) / Z; cam.position.z += ((e.clientY - r.top) * k - 75) / Z;
+  mode = 2; cam.position.y = Math.max(cam.position.y, 90);
+};
+function drawMap() {
+  const p = cam.position;
+  mc.fillStyle = '#26231f'; mc.fillRect(0, 0, 150, 150); mc.strokeStyle = '#cfc8bb'; mc.beginPath();
+  for (const t of tiles.values()) for (const r of t.g.userData.roads) if (!r.walk) r.line.forEach(([x, y], i) => mc[i ? 'lineTo' : 'moveTo'](75 + (x - p.x) * Z, 75 - (y + p.z) * Z));
+  mc.stroke(); mc.fillStyle = '#ffd23f';
+  for (const e of eggs) mc.fillRect(73 + (e.p[0] - p.x) * Z, 73 - (e.p[1] + p.z) * Z, 5, 5);
+  mc.save(); mc.translate(75, 75); mc.rotate(-yaw); mc.fillStyle = '#ff5a4a';
+  mc.beginPath(); mc.moveTo(0, -9); mc.lineTo(6, 7); mc.lineTo(-6, 7); mc.fill(); mc.restore();
+}
+setInterval(drawMap, 200);
 $('q').onchange = async e => {
   try {
     const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&bounded=1&viewbox=37.3,55.95,37.9,55.55&q=' + encodeURIComponent(e.target.value))).json();
@@ -58,25 +91,30 @@ el.onpointermove = e => {
 };
 el.onpointerup = el.onpointercancel = e => touches.delete(e.pointerId);
 
-const tiles = new Map(), seen = new Set();
-let busy = false, status = '';
-async function stream() {
-  const [ci, cj] = tileOf(cam.position.x, -cam.position.z);
-  for (const [k, t] of tiles) if (Math.max(Math.abs(t.i - ci), Math.abs(t.j - cj)) > 2) {
-    scene.remove(t.g); t.g.children.forEach(m => { m.geometry.dispose(); m.material.dispose(); }); t.ids.forEach(id => seen.delete(id)); tiles.delete(k);
-  }
-  if (busy) return;
-  const want = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([a, b]) => [ci + a, cj + b]).find(([i, j]) => !tiles.has(i + ',' + j));
-  if (!want) return status = '';
-  busy = true; status = 'Загружаю квартал…';
-  try {
-    const [i, j] = want, items = (await loadTile(i, j)).filter(f => !seen.has(f.id));
-    const g = build(items); scene.add(g); items.forEach(f => seen.add(f.id));
-    tiles.set(i + ',' + j, { i, j, g, ids: items.map(f => f.id) });
-  } catch (err) { status = 'Сервер карт занят, повторяю… (' + err.message + ')'; await new Promise(r => setTimeout(r, 8000)); }
-  busy = false;
+const tiles = new Map(), seen = new Set(), loading = new Set();
+let status = '';
+function load(key, i, j) {
+  loading.add(key);
+  loadTile(key).then(all => {
+    const items = all.filter(f => !seen.has(f.id)); items.forEach(f => seen.add(f.id));
+    const g = build(items); scene.add(g); tiles.set(key, { i, j, g, ids: items.map(f => f.id) }); status = '';
+  }).catch(e => status = 'Квартал не загрузился, повторяю (' + e.message + ')').finally(() => loading.delete(key));
 }
-setInterval(stream, 700);
+const around = [];
+for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) around.push([a, b]);
+around.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
+function stream() {
+  const [ci, cj] = tileOf(cam.position.x, -cam.position.z);
+  for (const [k, t] of tiles) if (k !== 'big' && Math.max(Math.abs(t.i - ci), Math.abs(t.j - cj)) > 3) {
+    scene.remove(t.g); t.g.children.forEach(x => { x.geometry.dispose(); x.material.dispose(); }); t.ids.forEach(id => seen.delete(id)); tiles.delete(k);
+  }
+  if (!tiles.has('big') && !loading.has('big')) load('big');
+  for (const [a, b] of around) {
+    const i = ci + a, j = cj + b, key = i + '_' + j;
+    if (loading.size < 4 && !tiles.has(key) && !loading.has(key)) load(key, i, j);
+  }
+}
+setInterval(stream, 300);
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
@@ -96,7 +134,7 @@ renderer.setAnimationLoop(() => {
   }
   if (mode === 2 || !blocked(p.x + dx, -p.z)) p.x += dx;
   if (mode === 2 || !blocked(p.x, -(p.z + dz))) p.z += dz;
-  cam.rotation.set(pitch, yaw, 0); ground.position.x = p.x; ground.position.z = p.z;
+  cam.rotation.set(pitch, yaw, 0); dome.position.copy(p); sun.position.set(p.x + 200, 350, p.z + 150); sun.target.position.set(p.x, 0, p.z); ground.position.x = p.x; ground.position.z = p.z;
   move(dt, [...tiles.values()].flatMap(t => t.g.userData.roads), p); fall(dt, sky, p);
   marks.forEach(m => m.rotation.y += dt);
   audio?.set(speed, mode === 1, sky === 1);

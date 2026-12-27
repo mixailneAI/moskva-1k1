@@ -57,21 +57,33 @@ function ribbon(line, w, y, color) {
   return paint(g, color);
 }
 
+const tree = mergeGeometries([paint(new THREE.CylinderGeometry(.3, .4, 3, 5).translate(0, 1.5, 0).toNonIndexed(), '#5b4634'), paint(new THREE.IcosahedronGeometry(3, 1).translate(0, 5, 0), '#4f7a3a')]);
 export function build(items) {
   const group = new THREE.Group(), roads = group.userData.roads = [];
-  const houses = [], flat = [], palette = ['#d9c7a3', '#c98f6b', '#e4ded0', '#b9a58c', '#d6b15e', '#a8b5a0'];
-  const parts = items.filter(f => f.t['building:part'] && f.outer[0]).map(f => f.outer[0][0]);
+  const houses = [], flat = [], palette = ['#d8b878', '#c9a58a', '#d9d2c4', '#b7b3ad', '#a9584a', '#c7c9c2', '#e0c9a0', '#9fb0a6'], trees = [];
   items.forEach((f, n) => {
     const t = f.t;
     if (t.tunnel || +t.layer < 0 || t.location === 'underground') return;
     if (t.barrier === 'city_wall' && f.line) return houses.push(ribbonWall(f.line));
-    if (t.highway && f.line && t.area !== 'yes') return roads.push({ line: f.line, walk: /foot|path|steps|pedestrian/.test(t.highway) }), flat.push(ribbon(f.line, /primary|secondary|trunk/.test(t.highway) ? 14 : /foot|path|steps/.test(t.highway) ? 2.5 : 7, .6, '#55565a'));
+    if (t.highway && f.line && t.area !== 'yes') {
+      if (!/foot|path|steps|pedestrian|service/.test(t.highway)) flat.push(ribbon(f.line, /primary|secondary|trunk/.test(t.highway) ? 20 : 12, .45, '#a5a198'));
+      if (/primary|secondary|trunk/.test(t.highway)) dashes(f.line);
+      return roads.push({ line: f.line, walk: /foot|path|steps|pedestrian/.test(t.highway) }), flat.push(ribbon(f.line, /primary|secondary|trunk/.test(t.highway) ? 14 : /foot|path|steps/.test(t.highway) ? 2.5 : 7, .6, '#45474d'));
+    }
     for (const r of f.outer) {
       if (t.natural === 'water') flat.push(slab(r, f.inner, 0, .4, '#3d6478'));
-      else if (t.leisure) flat.push(slab(r, f.inner, 0, .2, '#5f7f4a'));
+      else if (t.leisure) {
+        flat.push(slab(r, f.inner, 0, .2, '#5f7f4a'));
+        const xs = r.map(p => p[0]), ys = r.map(p => p[1]);
+        for (let x = Math.min(...xs); x < Math.max(...xs) && trees.length < 5000; x += 13)
+          for (let y = Math.min(...ys); y < Math.max(...ys); y += 13) {
+            const q = [x + (x * 7 + y * 3) % 6, y + (x * 3 + y * 11) % 6];
+            if (inside(q, r) && !f.inner.some(h => inside(q, h))) trees.push(q);
+          }
+      }
       else if (t.building || t['building:part']) {
         // контур с детальными частями не рисуем, чтобы они не тонули в коробке
-        if (!t['building:part'] && parts.some(p => inside(p, r))) { solid(r); continue; }
+        if (t.hasparts) { solid(r); continue; }
         const h = parseFloat(t.height) || (parseFloat(t['building:levels']) || 3 + n % 3) * 3.2;
         const min = parseFloat(t.min_height) || (parseFloat(t['building:min_level']) || 0) * 3.2;
         const shaped = /onion|dome|pyramidal|cone/.test(t['roof:shape']);
@@ -86,17 +98,40 @@ export function build(items) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   // окна считаются в шейдере, без текстур
   mat.onBeforeCompile = s => {
-    s.uniforms.night = night; s.uniforms.snow = snow;
-    s.vertexShader = 'varying vec3 wp; varying vec3 wn;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nwp=position; wn=normal;');
-    s.fragmentShader = 'uniform float night; uniform float snow; varying vec3 wp; varying vec3 wn;\n' + s.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.85,.88,.93)*(1.-night*.7),snow*step(.7,abs(wn.y)));
-      if(abs(wn.y)<.3){ vec2 u=vec2(dot(wp.xz,vec2(-wn.z,wn.x))/3., wp.y/3.2); vec2 f=fract(u);
-      if(f.x>.3&&f.x<.75&&f.y>.3&&f.y<.8){ float lit=step(.65,fract(sin(dot(floor(u),vec2(12.9,78.2)))*43758.5));
-      gl_FragColor.rgb=mix(gl_FragColor.rgb*.6, vec3(1.,.78,.4), lit*night); }}`);
+    Object.assign(s.uniforms, { night, snow });
+    s.vertexShader = 'varying vec3 wp, wn;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nwp=position; wn=normal;');
+    s.fragmentShader = 'uniform float night, snow; varying vec3 wp, wn;\n' + s.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      float glow=0.;
+      if(abs(wn.y)<.3){
+        vec2 u=vec2(dot(wp.xz,vec2(-wn.z,wn.x))/3.2, wp.y/3.1), f=fract(u), d=fwidth(u);
+        vec2 m=smoothstep(vec2(.28,.25)-d,vec2(.28,.25)+d,f)-smoothstep(vec2(.72,.78)-d,vec2(.72,.78)+d,f);
+        float far=clamp((max(d.x,d.y)-.15)*4.,0.,1.), h=fract(sin(dot(floor(u),vec2(12.9,78.2)))*43758.5);
+        float win=mix(m.x*m.y,.25,far)*step(1.,u.y);
+        diffuseColor.rgb*=1.-.15*step(.93,f.y)*(1.-far);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.04,.08,.14)+h*.05,win);
+        diffuseColor.rgb*=mix(.55,1.,smoothstep(.9,1.05,u.y))*(.75+.25*smoothstep(0.,15.,wp.y));
+        glow=win*mix(step(.62,h),.38,far)*night;
+      } else if(wn.y>.99 && wp.y>2.) diffuseColor.rgb*=.55;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.84,.9),snow*step(.7,abs(wn.y)));`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.6,.25)*glow;');
   };
   for (const list of [houses, flat]) if (list.length) group.add(new THREE.Mesh(mergeGeometries(list), mat));
+  group.children.forEach((m, i) => { m.receiveShadow = true; m.castShadow = i === 0; });
+  if (trees.length) {
+    const m = new THREE.InstancedMesh(tree, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), trees.length), d = new THREE.Object3D();
+    trees.forEach(([x, y], i) => { d.position.set(x, 0, -y); d.scale.setScalar(.7 + (i * 37 % 10) / 14); d.updateMatrix(); m.setMatrixAt(i, d.matrix); });
+    m.castShadow = true; m.computeBoundingSphere(); group.add(m);
+  }
   return group;
 
+  function dashes(line) {
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const at = d => [a[0] + (b[0] - a[0]) * d / l, a[1] + (b[1] - a[1]) * d / l];
+      for (let d = 2; d < l - 3; d += 9) flat.push(ribbon([at(d), at(d + 3)], .3, .65, '#e8e6da'));
+    }
+  }
   function ribbonWall(line) {
     const walls = line.slice(1).map((b, i) => {
       const a = line[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
