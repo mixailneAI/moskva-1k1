@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { H } from './terrain.js';
 
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
 // материалы: 0 штукатурка, 1 старый дом, 2 панель, 3 стекло, 4 кирпич, 6 асфальт, 7 плитка, 8 вода, 9 трава, 10 земля, 11 купол
@@ -67,12 +68,13 @@ float glow=0.;
     col*=1.-.3*band(fract((wp.x+wp.z)/1.4),.85,1.,.04)*near;
     col*=.85+.3*vnoise(wp.xz*.25);
   }
+  if(k==13) glow=night*1.6;
   diffuseColor.rgb=mix(col,vec3(.8,.84,.9),snow*step(.7,abs(wn.y)));
 }`;
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 mat.onBeforeCompile = s => {
   Object.assign(s.uniforms, { night, snow, tick });
-  s.vertexShader = 'attribute float kind; varying vec3 wp, wn; varying float vk;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nwp=(modelMatrix*vec4(transformed,1.)).xyz; wn=normal; vk=kind;');
+  s.vertexShader = 'attribute float kind, lift; varying vec3 wp, wn; varying float vk;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nwp=(modelMatrix*vec4(transformed,1.)).xyz; wp.y-=lift; wn=normal; vk=kind;');
   s.fragmentShader = HEAD + s.fragmentShader.replace('#include <color_fragment>', BODY)
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.6,.25)*glow;');
 };
@@ -104,6 +106,7 @@ function paint(g, color, kind = 0) {
   for (let i = 0; i < n; i++) c.toArray(a, i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
   g.setAttribute('kind', new THREE.BufferAttribute(new Float32Array(n).fill(kind), 1));
+  g.setAttribute('lift', new THREE.BufferAttribute(new Float32Array(n), 1));
   return g;
 }
 const vec = r => r.map(p => new THREE.Vector2(...p));
@@ -127,14 +130,28 @@ function roof(r, shape, base, h, color) {
   g.computeVertexNormals();
   return paint(g.translate(cx, base, -cy), color, 11);
 }
-function ribbon(line, w, y, color, kind) {
+function lift(g, base) { g.translate(0, base, 0); g.attributes.lift.array.fill(base); return g; }
+const deck = new Map(), water = [];
+export const floor = (x, y) => deck.get(Math.round(x / 6) + ',' + Math.round(y / 6)) ?? H(x, y);
+const shift = (line, s) => line.map((p, i) => {
+  const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  return [p[0] - (b[1] - a[1]) / l * s, p[1] + (b[0] - a[0]) / l * s];
+});
+const dense = line => line.slice(1).reduce((o, b, i) => {
+  const a = line[i], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 25) || 1;
+  for (let k = 1; k <= n; k++) o.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+  return o;
+}, [line[0]]);
+const level = (x, y) => Math.min(...[-50, 0, 50].flatMap(a => [-50, 0, 50].map(b => H(x + a, y + b)))) + .6;
+function ribbon(line, w, y, color, kind, zf = H) {
+  line = dense(line);
   const p = [];
   for (let i = 1; i < line.length; i++) {
     const a = line[i - 1], b = line[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, e = w > 2 ? w / 4 : 0;
     const s = [a[0] - ux * e, a[1] - uy * e], t = [b[0] + ux * e, b[1] + uy * e], nx = -uy * w / 2, ny = ux * w / 2;
     const q = [[s[0] + nx, s[1] + ny], [s[0] - nx, s[1] - ny], [t[0] - nx, t[1] - ny], [t[0] + nx, t[1] + ny]];
-    for (const k of [0, 1, 2, 0, 2, 3]) p.push(q[k][0], y, -q[k][1]);
+    for (const k of [0, 1, 2, 0, 2, 3]) p.push(q[k][0], y + zf(q[k][0], q[k][1]), -q[k][1]);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
@@ -142,9 +159,25 @@ function ribbon(line, w, y, color, kind) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(p.length / 3 * 2), 2));
   return paint(g, color, kind);
 }
+// земля по рельефу: сетка 4×4 км вокруг игрока, парки красятся в зелёный
 export function ground() {
-  const m = new THREE.Mesh(paint(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), '#77736a', 10), mat);
-  m.receiveShadow = true;
+  const m = new THREE.Mesh(paint(new THREE.PlaneGeometry(4000, 4000, 128, 128).rotateX(-Math.PI / 2), '#77736a', 10), mat);
+  m.receiveShadow = true; m.frustumCulled = false;
+  const pos = m.geometry.attributes.position, col = m.geometry.attributes.color, base = Float32Array.from(pos.array), step = 4000 / 128;
+  const green = new THREE.Color('#4d7337'), grey = new THREE.Color('#77736a');
+  let last = '';
+  m.userData.update = (x, y, parks) => {
+    const cx = Math.round(x / step / 6) * step * 6, cy = Math.round(y / step / 6) * step * 6, key = cx + ',' + cy + ',' + parks.length;
+    if (key === last) return; last = key;
+    const near = parks.filter(p => p.x1 > cx - 2000 && p.x0 < cx + 2000 && p.y1 > cy - 2000 && p.y0 < cy + 2000);
+    for (let i = 0; i < pos.count; i++) {
+      const px = base[i * 3] + cx, py = cy - base[i * 3 + 2];
+      pos.setXYZ(i, px, H(px, py) - .35, -py);
+      const c = near.some(p => px > p.x0 && px < p.x1 && py > p.y0 && py < p.y1 && inside([px, py], p.r)) ? green : grey;
+      col.setXYZ(i, c.r, c.g, c.b);
+    }
+    pos.needsUpdate = col.needsUpdate = true; m.geometry.computeVertexNormals();
+  };
   return m;
 }
 const tree = mergeGeometries([paint(new THREE.CylinderGeometry(.3, .4, 3, 5).translate(0, 1.5, 0).toNonIndexed(), '#5b4634'), paint(new THREE.IcosahedronGeometry(3, 1).translate(0, 5, 0), '#4f7a3a')]);
@@ -153,29 +186,49 @@ const walls = ['#c9a45c', '#c08a6a', '#c8bfae', '#9fae9c', '#b9766a', '#d3c08f',
 const roofs = ['#7d3b32', '#56675c', '#6d7075', '#4c5058', '#8a5a40'];
 
 export function build(items) {
-  const group = new THREE.Group(), roads = group.userData.roads = [], houses = [], flat = [], trees = [], rings = [], signs = group.userData.signs = [];
+  const group = new THREE.Group(), parks = group.userData.parks = [], roads = group.userData.roads = [], houses = [], flat = [], trees = [], rings = [], signs = group.userData.signs = [];
   items.forEach((f, n) => {
     const t = f.t, seed = Math.abs(Math.round((f.outer[0]?.[0]?.[0] || n) * 7));
     if (t.tunnel || +t.layer < 0 || t.location === 'underground') return;
     if (t.barrier === 'city_wall' && f.line) return void wall(f.line);
+    const track = /^(tram|rail|light_rail)$/.test(t.railway) && (t.railway === 'tram' ? 'tram' : 'rail');
+    if (f.line && t.bridge && t.bridge !== 'no' && (t.highway || track)) return void bridge(f.line, t, track);
+    if (f.line && track) { rails(f.line, track); return void roads.push({ line: f.line, type: track }); }
     if (t.highway && f.line && t.area !== 'yes') {
+      if (/primary|secondary|tertiary|residential/.test(t.highway)) lamps(f.line, /primary|secondary/.test(t.highway) ? 8.5 : 5);
       const big = /primary|secondary|trunk/.test(t.highway), walk = /foot|path|steps|pedestrian/.test(t.highway);
       if (!walk && t.highway !== 'service') flat.push(ribbon(f.line, big ? 20 : 12, .45, '#8f8a82', 7));
       flat.push(walk ? ribbon(f.line, 2.5, .55, '#9a8d7c', 7) : ribbon(f.line, big ? 14 : 7, .6, '#3b3d42', 6));
       if (big) dashes(f.line);
-      return void roads.push({ line: f.line, walk, name: t.name });
+      return void roads.push({ line: f.line, walk, name: t.name, type: walk ? 'walk' : 'car' });
     }
     for (const r of f.outer) {
-      if (t.natural === 'water') flat.push(slab(r, f.inner, 0, .4, '#2d5a73', 8));
+      if (t.natural === 'water') {
+        water.push(r);
+        const g = slab(r, f.inner, 0, .01, '#2d5a73', 8), v = g.attributes.position;
+        for (let i = 0; i < v.count; i++) v.setY(i, level(v.getX(i), -v.getZ(i)));
+        flat.push(g);
+        // гранитные набережные в центре
+        r.forEach((a, i) => {
+          const b = r[(i + 1) % r.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (l < 1 || l > 150 || Math.hypot(...a) > 6000) return;
+          const y = level(...a), top = Math.max(H(...a), y + 1.5);
+          houses.push(lift(paint(new THREE.BoxGeometry(l + .6, top - y + 2, 1.2).toNonIndexed().rotateY(Math.atan2(b[1] - a[1], b[0] - a[0]))
+            .translate((a[0] + b[0]) / 2, (top - y - 2) / 2, -(a[1] + b[1]) / 2), '#8b8580', 4), y));
+        });
+      }
       else if (t.leisure) {
-        flat.push(slab(r, f.inner, 0, .2, '#4d7337', 9));
+        
         const xs = r.map(p => p[0]), ys = r.map(p => p[1]);
+        parks.push({ r, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) });
         for (let x = Math.min(...xs); x < Math.max(...xs) && trees.length < 5000; x += 13)
           for (let y = Math.min(...ys); y < Math.max(...ys); y += 13) {
             const q = [x + Math.abs(x * 7 + y * 3) % 6, y + Math.abs(x * 3 + y * 11) % 6];
             if (inside(q, r) && !f.inner.some(h => inside(q, h))) trees.push(q);
           }
       } else if (t.building || t['building:part']) {
+        if (t.name && (t.historic || /museum|attraction/.test(t.tourism) || t.amenity === 'place_of_worship'))
+          signs.push({ x: r.reduce((a, p) => a + p[0], 0) / r.length, y: r.reduce((a, p) => a + p[1], 0) / r.length, h: (parseFloat(t.height) || 20) + 8, text: t.name, type: 'mon', far: 450 });
         if (t.hasparts) { solid(r); continue; }
         // типовые серии: по design:ref, иначе по этажности жилого дома
         const lv = +t['building:levels'], ref = t['design:ref'] || '', flats = /apartments|residential/.test(t.building);
@@ -194,16 +247,23 @@ export function build(items) {
         const holy = /church|cathedral|chapel|tower/.test(t.building) || t['building:part'] || shaped;
         const glass = h > 130 || (h > 40 && /office|commercial/.test(t.building));
         const kind = small ? 0 : series || (mt === 'brick' ? 4 : mt === 'glass' ? 3 : holy ? (color.r > color.g * 1.8 ? (area > 150 ? 1 : 4) : 0) : glass ? 3 : h >= 25 ? 2 : 1);
+        const from = houses.length, base = Math.min(...r.map(p => H(...p)));
         houses.push(slab(r, f.inner, min, h - rh, color, kind, t['roof:colour'] || (holy ? (color.r > color.g * 1.8 && area > 150 ? '#9aa3a8' : null) : roofs[seed % roofs.length])));
         if (shaped) houses.push(roof(r, t['roof:shape'], h - rh, rh, tone(t['roof:colour'] || '#' + color.getHexString())));
         if (series) details(r, h, series, color);
+        for (let i = from; i < houses.length; i++) lift(houses[i], base);
         if (min < 2) solid(r);
       }
     }
   });
   for (const f of items) if (f.pt) {
-    if (f.t.highway === 'bus_stop') shelter(f.pt, f.t.name);
-    else if (f.t.railway) signs.push({ x: f.pt[0], y: f.pt[1], text: 'М', type: 'metro' });
+    if (f.t.historic) statue(f.pt, f.t.name);
+    else if (f.t.highway === 'bus_stop') shelter(f.pt, f.t.name);
+    else if (f.t.railway) {
+      const [x, y] = f.pt;
+      houses.push(paint(new THREE.CylinderGeometry(.08, .08, 4.2, 8).toNonIndexed().translate(x, H(x, y) + 2.1, -y), '#55595f'));
+      signs.push({ x, y, text: 'М метро', type: 'metro' });
+    }
     else { const s = snap(f.pt, rings); if (s.x !== undefined) signs.push({ ...s, text: f.t.name, type: 'shop' }); }
   }
   group.userData.signs = signs.filter(s => s.x !== undefined);
@@ -212,7 +272,7 @@ export function build(items) {
   for (let i = trees.length; i--;) if (blocked(...trees[i])) trees.splice(i, 1);
   if (trees.length) {
     const m = new THREE.InstancedMesh(tree, leaves, trees.length), d = new THREE.Object3D();
-    trees.forEach(([x, y], i) => { d.position.set(x, 0, -y); d.scale.setScalar(.7 + (i * 37 % 10) / 14); d.updateMatrix(); m.setMatrixAt(i, d.matrix); });
+    trees.forEach(([x, y], i) => { d.position.set(x, H(x, y), -y); d.scale.setScalar(.7 + (i * 37 % 10) / 14); d.updateMatrix(); m.setMatrixAt(i, d.matrix); });
     m.castShadow = true; m.computeBoundingSphere(); group.add(m);
   }
   return group;
@@ -262,11 +322,74 @@ export function build(items) {
     let nx = -uy, ny = ux;
     if (nx * px + ny * py < 0) { nx = -nx; ny = -ny; }
     const add = (s, out, up, w, h, d, col, kind = 0) => houses.push(paint(new THREE.BoxGeometry(w, h, d).toNonIndexed().rotateY(Math.atan2(uy, ux))
-      .translate(x + ux * s + nx * out, up, -(y + uy * s + ny * out)), col, kind));
+      .translate(x + ux * s + nx * out, up + H(x, y), -(y + uy * s + ny * out)), col, kind));
     add(0, -.8, 1.6, 4, 2, .1, '#7fa6b8', 3); add(0, 0, 2.95, 4.4, .15, 1.9, '#3a3f46');
     for (const s of [-2, 2]) add(s, -.8, 1.5, .14, 2.9, .14, '#2b2f36');
     add(0, -.45, 1, 3, .1, .5, '#8a6a45');
     if (name) signs.push({ x: x - nx * .68, y: y - ny * .68, h: 2.55, angle: Math.atan2(nx, -ny), text: name, type: 'shop' });
+  }
+  function statue([x, y], name = '') {
+    const z = H(x, y), bronze = '#4f6e58';
+    const put = (g, dx, up, col = bronze, kind = 11, dz = 0) => houses.push(paint((g.index ? g.toNonIndexed() : g).translate(x + dx, z + up, -y + dz), col, kind));
+    const man = (dx, up, arm) => {
+      put(new THREE.CylinderGeometry(.4, .8, 2.6, 12), dx, up + 1.3);
+      put(new THREE.SphereGeometry(.38, 14, 10), dx, up + 3);
+      put(new THREE.BoxGeometry(.28, 1.6, .28).rotateZ(arm), dx + (arm > 2 ? .7 : .55), up + (arm > 2 ? 2.8 : 1.8));
+    };
+    put(new THREE.BoxGeometry(5, .6, 4), 0, .3, '#77706a', 4);
+    put(new THREE.BoxGeometry(3.6, 3.4, 2.6), 0, 2.3, '#8d5f55', 4);
+    if (/Минин/.test(name)) { man(-.8, 4, 2.4); man(.9, 3.2, .5); }
+    else if (/Жуков|Долгорук/.test(name)) {
+      put(new THREE.CapsuleGeometry(.7, 2, 6, 12).rotateZ(Math.PI / 2), 0, 5.6);
+      for (const a of [-1, 1]) for (const b of [-.4, .4]) put(new THREE.CylinderGeometry(.16, .16, 1.7, 8), a, 4.7, bronze, 11, b);
+      put(new THREE.CylinderGeometry(.25, .45, 1.6, 10).rotateZ(-.6), 1.6, 6.5);
+      put(new THREE.BoxGeometry(1, .45, .45), 2.3, 7.2); man(-.2, 5.6, .6);
+    } else man(0, 4, .4);
+    if (name) signs.push({ x, y, h: 10, text: name, type: 'mon', far: 250 });
+  }
+  function rails(line, type, zf = H) {
+    flat.push(ribbon(line, type === 'tram' ? 3 : 4.5, .7, '#55504a', 7, zf));
+    for (const s of [-.75, .75]) flat.push(ribbon(shift(line, s), .18, .8, '#c3c7ce', 0, zf));
+  }
+  function box(w, h, d, x, z, y, angle, col, kind = 0) {
+    houses.push(paint(new THREE.BoxGeometry(w, h, d).toNonIndexed().rotateY(angle).translate(x, z, -y), col, kind));
+  }
+  function lamps(line, off) {
+    let next = 20, gone = 0;
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (; next < gone + l && houses.length < 6000; next += 40) {
+        const k = (next - gone) / l, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l;
+        const x = a[0] + (b[0] - a[0]) * k - uy * off, y = a[1] + (b[1] - a[1]) * k + ux * off, z = H(x, y);
+        box(.18, 7, .18, x, z + 3.5, y, 0, '#3a3f44');
+        box(.8, .3, .45, x, z + 7, y, Math.atan2(uy, ux), '#ffe2a0', 13);
+      }
+      gone += l;
+    }
+  }
+  // мост: настил между берегами с подъёмом, перила и опоры
+  function bridge(line, t, track) {
+    const pts = [line[0]];
+    line.slice(1).forEach((b, i) => {
+      const a = line[i], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8) || 1;
+      for (let k = 1; k <= n; k++) pts.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    });
+    const s = [0]; pts.slice(1).forEach((p, i) => s.push(s[i] + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1])));
+    const L = s.at(-1), end = p => H(...p) + (water.some(r => inside(p, r)) ? 8 : 0), za = end(pts[0]), zb = end(pts.at(-1));
+    const z = pts.map((p, i) => za + (zb - za) * s[i] / (L || 1) + Math.min(6, Math.min(s[i], L - s[i]) * .1));
+    const zf = (x, y) => { let best = 1e9, out = z[0]; pts.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < best) { best = d; out = z[i]; } }); return out; };
+    const walk = /foot|path|steps|pedestrian|cycle/.test(t.highway), big = /motorway|trunk|primary|secondary/.test(t.highway);
+    const w = track ? 6 : walk ? 4 : big ? 16 : 9;
+    if (track) rails(pts, track, zf); else flat.push(ribbon(pts, w, .6, walk ? '#9a8d7c' : '#3b3d42', walk ? 7 : 6, zf));
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], l = s[i] - s[i - 1] + .4, ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, h = (z[i] + z[i - 1]) / 2, nx = -Math.sin(ang) * w / 2, ny = Math.cos(ang) * w / 2;
+      box(l, .9, w, x, h, y, ang, '#8d8880', 4);
+      for (const q of [-1, 1]) box(l, .9, .2, x + nx * q, h + 1.3, y + ny * q, ang, '#4a5058');
+      if (i % 4 === 0 && h - H(x, y) > 3) box(1.5, h - H(x, y) + 2, w * .7, x, (h + H(x, y)) / 2 - 1, y, ang, '#8d8880', 4);
+    }
+    pts.forEach((p, i) => { for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) deck.set(Math.round(p[0] / 6 + a) + ',' + Math.round(p[1] / 6 + b), z[i]); });
+    roads.push({ line: pts.map((p, i) => [p[0], p[1], z[i]]), walk, name: t.name, type: track || (walk ? 'walk' : 'car') });
   }
   function dashes(line) {
     for (let i = 1; i < line.length; i++) {
@@ -282,10 +405,11 @@ export function build(items) {
       const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, nx = -uy * 2, ny = ux * 2;
       const r = [[a[0] + nx, a[1] + ny], [a[0] - nx, a[1] - ny], [b[0] - nx, b[1] - ny], [b[0] + nx, b[1] + ny]];
       solid(r);
-      houses.push(slab(r, [], 0, 12, '#9b3b2e', 4));
+      const base = H((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+      houses.push(lift(slab(r, [], 0, 12, '#9b3b2e', 4), base));
       for (let d = 1.5; d < l; d += 3)
         for (const side of [-.75, .75])
-          houses.push(paint(new THREE.BoxGeometry(1.6, 2, .6).toNonIndexed().rotateY(Math.atan2(uy, ux)).translate(a[0] + ux * d + nx * side, 13, -(a[1] + uy * d + ny * side)), '#9b3b2e', 4));
+          houses.push(lift(paint(new THREE.BoxGeometry(1.6, 2, .6).toNonIndexed().rotateY(Math.atan2(uy, ux)).translate(a[0] + ux * d + nx * side, 13, -(a[1] + uy * d + ny * side)), '#9b3b2e', 4), base));
     }
   }
 }

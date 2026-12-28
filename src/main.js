@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { loadTile, tileOf, toXY } from './data.js';
-import { build, blocked, night, snow, tick, ground as makeGround } from './world.js';
+import { build, blocked, night, snow, tick, ground as makeGround, floor } from './world.js';
+import { loadDem, H } from './terrain.js';
 import { signs } from './signs.js';
 import { traffic, weather, sound } from './life.js';
 
@@ -35,7 +36,7 @@ function paint() {
   const col = sky ? new THREE.Color(c).lerp(new THREE.Color('#777f88'), .6 * (1 - n)) : new THREE.Color(c);
   dome.material.uniforms.a.value.copy(col); dome.material.uniforms.b.value.set(sky ? '#59616c' : ['#3f7cc4', '#4b5a8c', '#050a1c'][time]); scene.fog = new THREE.Fog(col, 300, sky ? 900 : 1800);
   hemi.intensity = h; sun.intensity = sky ? s * .3 : s; night.value = n; snow.value = sky === 2 ? 1 : 0;
-  ground.position.y = -.1;
+  
 }
 paint(); cam.position.set(500, 90, 200); cam.rotation.order = 'YXZ';
 function setMode() {
@@ -75,6 +76,7 @@ function drawMap() {
 setInterval(drawMap, 200);
 setInterval(() => {
   const p = cam.position, all = [...tiles.values()].map(t => t.g.userData);
+  ground.userData.update(p.x, -p.z, all.flatMap(u => u.parks || []));
   showSigns(all.flatMap(u => u.signs), p);
   let best = 40; street = '';
   for (const u of all) for (const r of u.roads) if (r.name) for (const [x, y] of r.line) {
@@ -119,10 +121,10 @@ function stream() {
   if (!tiles.has('big') && !loading.has('big')) load('big');
   for (const [a, b] of around) {
     const i = ci + a, j = cj + b, key = i + '_' + j;
-    if (loading.size < 4 && !tiles.has(key) && !loading.has(key)) load(key, i, j);
+    if (tiles.has('big') && loading.size < 4 && !tiles.has(key) && !loading.has(key)) load(key, i, j);
   }
 }
-setInterval(stream, 300);
+loadDem().then(() => setInterval(stream, 300));
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
@@ -142,7 +144,8 @@ renderer.setAnimationLoop(() => {
   }
   if (mode === 2 || !blocked(p.x + dx, -p.z)) p.x += dx;
   if (mode === 2 || !blocked(p.x, -(p.z + dz))) p.z += dz;
-  tick.value = clock.elapsedTime; cam.rotation.set(pitch, yaw, 0); dome.position.copy(p); sun.position.set(p.x + 200, 350, p.z + 150); sun.target.position.set(p.x, 0, p.z); ground.position.x = p.x; ground.position.z = p.z;
+  tick.value = clock.elapsedTime; cam.rotation.set(pitch, yaw, 0); dome.position.copy(p); sun.position.set(p.x + 200, H(p.x, -p.z) + 350, p.z + 150); sun.target.position.set(p.x, H(p.x, -p.z), p.z); const gh = mode === 2 ? H(p.x, -p.z) : floor(p.x, -p.z);
+  p.y = mode === 2 ? Math.max(gh + 3, p.y) : gh + (mode ? 1.5 : 1.7);
   move(dt, [...tiles.values()].flatMap(t => t.g.userData.roads), p); fall(dt, sky, p);
   audio?.set(speed, mode === 1, sky === 1);
   if (audio && Math.hypot(p.x, p.z) < 600 && clock.elapsedTime > nextChime) { audio.chime(); nextChime = clock.elapsedTime + 60; }

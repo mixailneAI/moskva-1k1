@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
-      - run: pip install osmium
+      - run: pip install osmium pillow
       - run: curl -fL --retry 3 -o /tmp/moscow.pbf https://download.openstreetmap.fr/extracts/russia/central_federal_district/moscow-latest.osm.pbf
       - run: python3 tools/bake.py /tmp/moscow.pbf
       - uses: actions/upload-pages-artifact@v4

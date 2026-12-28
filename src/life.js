@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toXY } from './data.js';
+import { H } from './terrain.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 function model(parts) {
   return mergeGeometries(parts.map(([g, color, x, y, z]) => {
@@ -22,6 +22,7 @@ const person = () => model([
   [new THREE.CapsuleGeometry(.26, .35, 4, 10), '#fff', 0, .2, 0], [new THREE.SphereGeometry(.18, 12, 10), '#e0b090', 0, .8, 0]]);
 const bus = () => model([[box(2.6, 2.5, 11), '#fff', 0, 0, 0], [box(2.66, 1, 10), '#223', 0, .45, 0], [box(2.4, .25, 9), '#ddd', 0, 1.35, 0],
   ...[[-1.25, 3.8], [1.25, 3.8], [-1.25, -3.8], [1.25, -3.8]].map(([x, z]) => [new THREE.CylinderGeometry(.55, .55, .35, 18).rotateZ(Math.PI / 2), '#111', x, -1.2, z])]);
+const train = len => model([[box(2.6, 2.8, len), '#fff', 0, 0, 0], [box(2.66, .9, len - 1.5), '#223', 0, .5, 0], [box(2.65, .3, len), '#ddd', 0, -.5, 0]]);
 export function traffic(scene) {
   const d = new THREE.Object3D();
   const make = (geo, n, walk, colors) => {
@@ -30,9 +31,10 @@ export function traffic(scene) {
     return { m, walk, a: Array.from({ length: n }, (_, i) => (m.setColorAt(i, new THREE.Color(colors[i % colors.length])), { v: walk ? 1 + Math.random() : 7 + Math.random() * 8 })) };
   };
   const groups = [make(bus(), 10, false, ['#2b7bd6']), make(car(), 60, false, ['#f2c200', '#eee', '#222', '#a33']), make(person(), 120, true, ['#345', '#a44', '#575', '#c96'])];
+  groups.push({ ...make(train(14), 6, false, ['#d7262b']), type: 'tram' }, { ...make(train(22), 8, false, ['#c9433a']), type: 'rail' });
   return (dt, roads, p) => {
     for (const g of groups) {
-      const list = roads.filter(r => r.walk === g.walk);
+      const list = roads.filter(r => r.type === (g.type || (g.walk ? 'walk' : 'car')));
       g.m.visible = !!list.length;
       if (!list.length) continue;
       g.a.forEach((c, i) => {
@@ -43,8 +45,9 @@ export function traffic(scene) {
         }
         const a = c.l[c.k], b = c.l[c.k + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         c.t += c.v * dt / len;
-        const o = g.walk ? 0 : 1.9 / len; // правая полоса
+        const o = g.walk || g.type ? 0 : 1.9 / len; // правая полоса
         d.position.set(a[0] + (b[0] - a[0]) * c.t + (b[1] - a[1]) * o, g.walk ? 1.4 : g.a.length < 20 ? 2.35 : 1.3, -(a[1] + (b[1] - a[1]) * c.t - (b[0] - a[0]) * o));
+        d.position.y += a[2] === undefined ? H(d.position.x, -d.position.z) : a[2] + (b[2] - a[2]) * c.t;
         d.rotation.y = Math.atan2(b[0] - a[0], a[1] - b[1]);
         d.updateMatrix(); g.m.setMatrixAt(i, d.matrix);
         if (c.t >= 1) { c.k++; c.t = 0; }
