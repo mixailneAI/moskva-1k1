@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { H } from './terrain.js';
 
+const autumnU = { value: 0 };
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
 // материалы: 0 штукатурка, 1 старый дом, 2 панель, 3 стекло, 4 кирпич, 6 асфальт, 7 плитка, 8 вода, 9 трава, 10 земля, 11 купол
 const HEAD = `uniform float night, snow, tick; varying vec3 wp, wn; varying float vk;
@@ -182,6 +183,11 @@ export function ground() {
 }
 const tree = mergeGeometries([paint(new THREE.CylinderGeometry(.3, .4, 3, 5).translate(0, 1.5, 0).toNonIndexed(), '#5b4634'), paint(new THREE.IcosahedronGeometry(3, 1).translate(0, 5, 0), '#4f7a3a')]);
 const leaves = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+leaves.onBeforeCompile = s => {
+  s.uniforms.autumn = autumnU;
+  s.vertexShader = 'varying float seed;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nseed=fract(sin(dot(instanceMatrix[3].xz,vec2(12.9,78.2)))*43758.5);');
+  s.fragmentShader = 'uniform float autumn; varying float seed;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif(autumn>.5 && diffuseColor.g>diffuseColor.r) diffuseColor.rgb=mix(vec3(.42,.05,.01),vec3(.85,.4,.02),seed);');
+};
 const walls = ['#c9a45c', '#c08a6a', '#c8bfae', '#9fae9c', '#b9766a', '#d3c08f', '#a9b4bc'];
 const roofs = ['#7d3b32', '#56675c', '#6d7075', '#4c5058', '#8a5a40'];
 
@@ -227,6 +233,8 @@ export function build(items) {
             if (inside(q, r) && !f.inner.some(h => inside(q, h))) trees.push(q);
           }
       } else if (t.building || t['building:part']) {
+        const mx = r.reduce((a, p) => a + p[0], 0) / r.length, my = r.reduce((a, p) => a + p[1], 0) / r.length;
+        if (own.some(([c, d]) => Math.hypot(mx - c[0], my - c[1]) < d)) continue;
         if (t.name && (t.historic || /museum|attraction/.test(t.tourism) || t.amenity === 'place_of_worship'))
           signs.push({ x: r.reduce((a, p) => a + p[0], 0) / r.length, y: r.reduce((a, p) => a + p[1], 0) / r.length, h: (parseFloat(t.height) || 20) + 8, text: t.name, type: 'mon', far: 450 });
         if (t.hasparts) { solid(r); continue; }
@@ -246,7 +254,9 @@ export function build(items) {
         if (t.name && (t.shop || t.amenity)) signs.push({ ...snap(r[0], [r]), text: t.name, type: 'shop' });
         const holy = /church|cathedral|chapel|tower/.test(t.building) || t['building:part'] || shaped;
         const glass = h > 130 || (h > 40 && /office|commercial/.test(t.building));
-        const kind = small ? 0 : series || (mt === 'brick' ? 4 : mt === 'glass' ? 3 : holy ? (color.r > color.g * 1.8 ? (area > 150 ? 1 : 4) : 0) : glass ? 3 : h >= 25 ? 2 : 1);
+        const tall = h > 60 && Math.hypot(mx - city[0], my - city[1]) < 700;
+        if (tall && !t['building:colour']) color.set('#4a79b5');
+        const kind = tall ? 3 : small ? 0 : series || (mt === 'brick' ? 4 : mt === 'glass' ? 3 : holy ? (color.r > color.g * 1.8 ? (area > 150 ? 1 : 4) : 0) : glass ? 3 : h >= 25 ? 2 : 1);
         const from = houses.length, base = Math.min(...r.map(p => H(...p)));
         houses.push(slab(r, f.inner, min, h - rh, color, kind, t['roof:colour'] || (holy ? (color.r > color.g * 1.8 && area > 150 ? '#9aa3a8' : null) : roofs[seed % roofs.length])));
         if (shaped) houses.push(roof(r, t['roof:shape'], h - rh, rh, tone(t['roof:colour'] || '#' + color.getHexString())));
@@ -257,7 +267,7 @@ export function build(items) {
     }
   });
   for (const f of items) if (f.pt) {
-    if (f.t.historic) statue(f.pt, f.t.name);
+    if (f.t.historic && !own.slice(1).some(([c, d]) => Math.hypot(f.pt[0] - c[0], f.pt[1] - c[1]) < d + 30)) statue(f.pt, f.t.name);
     else if (f.t.highway === 'bus_stop') shelter(f.pt, f.t.name);
     else if (f.t.railway) {
       const [x, y] = f.pt;
@@ -412,4 +422,69 @@ export function build(items) {
           houses.push(lift(paint(new THREE.BoxGeometry(1.6, 2, .6).toNonIndexed().rotateY(Math.atan2(uy, ux)).translate(a[0] + ux * d + nx * side, 13, -(a[1] + uy * d + ny * side)), '#9b3b2e', 4), base));
     }
   }
+}
+
+// достопримечательности по фотографиям, ставятся вместо контуров из карты
+const at = (lat, lon) => [(lon - 37.6175) * 111320 * Math.cos(55.752 * Math.PI / 180), (lat - 55.752) * 111320];
+const basil = at(55.75252, 37.62309), worker = at(55.82837, 37.64645), arch = at(55.82623, 37.63759), city = at(55.7495, 37.5395);
+const own = [[basil, 32], [worker, 25], [arch, 35]];
+export { autumnU as autumn };
+export const places = [[basil, 100, 70, 25, -2.36], [arch, 110, 35, 14, 0], [worker, 110, 45, 35, 0], [city, 900, 260, 120, .9], [at(55.7101, 37.5423), 0, 90, 90, -.5]];
+export function landmarks() {
+  const out = [];
+  const put = (g, c, x, y, z, kind = 0, ry = 0) => out.push(paint((g.index ? g.toNonIndexed() : g).rotateY(ry).translate(x, z, -y), c, kind));
+  const cyl = (r1, r2, h, n) => new THREE.CylinderGeometry(r1, r2, h, n), box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  const dome = (x, y, z, r, h, a, b, style) => {
+    const g = new THREE.LatheGeometry([[.75, 0], [1.1, .15], [1.15, .3], [.98, .48], [.7, .62], [.42, .74], [.18, .86], [.04, 1]].map(([p, q]) => new THREE.Vector2(p * r, q * h)), 48).toNonIndexed();
+    const v = g.attributes.position, col = new Float32Array(v.count * 3), ca = new THREE.Color(a), cb = new THREE.Color(b);
+    for (let i = 0; i < v.count; i += 3) {
+      let px = 0, pz = 0, py = 0;
+      for (let k = i; k < i + 3; k++) { px += v.getX(k) / 3; pz += v.getZ(k) / 3; py += v.getY(k) / 3; }
+      const u = Math.atan2(px, pz) / (2 * Math.PI) + 1, t = py / h;
+      const odd = style ? Math.floor(u * 14 + t * 7) + Math.floor(u * 14 - t * 7) : Math.floor(u * 16 + t * 8);
+      for (let k = i; k < i + 3; k++) (odd & 1 ? ca : cb).toArray(col, k * 3);
+    }
+    paint(g, '#fff', 11).setAttribute('color', new THREE.BufferAttribute(col, 3));
+    out.push(g.translate(x, z, -y));
+    put(cyl(.15, .15, 2.5, 6), '#e0b23c', x, y, z + h + 1, 11); put(box(1.2, .2, .2), '#e0b23c', x, y, z + h + 1.6, 11);
+  };
+  const tower = (x, y, z, r, h) => {
+    put(cyl(r, r, h, 8), '#a8392b', x, y, z + h / 2, 4);
+    for (const q of [.45, .72, .98]) put(cyl(r * 1.12, r * 1.12, .6, 8), q === .72 ? '#2f7d62' : '#eee6d8', x, y, z + h * q);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + .39; put(new THREE.ConeGeometry(r * .36, r * .7, 8), '#eee6d8', x + Math.sin(a) * r, y + Math.cos(a) * r, z + h + r * .3); }
+  };
+  {
+    const [x, y] = basil, z = H(x, y);
+    put(cyl(17, 18, 8, 8), '#a8392b', x, y, z + 4, 1); put(cyl(12, 18, 2.5, 8), '#2f7d62', x, y, z + 9.2);
+    tower(x, y, z + 8, 6.5, 24); put(cyl(.8, 5.8, 20, 8), '#a8392b', x, y, z + 43, 4);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; put(box(.3, 20.5, .3).rotateX(-.245).translate(0, 0, 3.3), '#2f7d62', x, y, z + 43, 0, a); }
+    dome(x, y, z + 53, 2.2, 5, '#e8b93a', '#c99622', 0);
+    [[0, 13, '#2f7d4f', '#e6d9a0', 0, 22], [-13, 0, '#2760b0', '#f2f2ee', 0, 20], [13, 0, '#a83232', '#2f7d4f', 1, 21], [0, -13, '#c98a2a', '#2f7d4f', 1, 18]]
+      .forEach(([a, b, c1, c2, st, h]) => { tower(x + a, y + b, z + 6, 4, h); dome(x + a, y + b, z + h + 7, 4.6, 9, c1, c2, st); });
+    [[-9, 9], [9, 9], [-9, -9], [9, -9]].forEach(([a, b], i) => { tower(x + a, y + b, z + 6, 2.5, 13); dome(x + a, y + b, z + 20, 3, 5.5, i & 1 ? '#2f7d4f' : '#b5452f', '#dcc77a', i & 1); });
+    tower(x + 19, y - 9, z, 3.5, 20); put(new THREE.ConeGeometry(3.6, 14, 8), '#2b5a48', x + 19, y - 9, z + 29);
+  }
+  {
+    const [x, y] = worker, z = H(x, y), stone = '#bdb7aa', steel = '#c3ccd6';
+    put(box(30, 8, 16), stone, x, y, z + 4, 4); put(box(13, 24, 9), stone, x, y, z + 20); put(box(10, 3, 10), stone, x, y, z + 33);
+    for (const [s, tool] of [[-1, 'hammer'], [1, 'sickle']]) {
+      const px = x + s * 2.6;
+      for (const q of [-1, 1]) put(cyl(.6, .8, 9, 10).rotateX(q * .12), steel, px + q * .8, y, z + 39, 11);
+      put(cyl(1.3, 2.6, 6, 12), steel, px, y, z + 45, 11); put(cyl(1.7, 1.3, 5, 12), steel, px, y, z + 50, 11);
+      put(new THREE.SphereGeometry(1.2, 16, 12), steel, px, y, z + 54, 11);
+      put(cyl(.4, .6, 9, 8).rotateZ(s * .45), steel, px - s * .6, y, z + 56, 11);
+      put(tool === 'hammer' ? box(3, 1.2, 1) : new THREE.TorusGeometry(1.6, .25, 8, 20, Math.PI * 1.4), steel, x + s * .4, y, z + 61, 11);
+    }
+  }
+  {
+    const [x, y] = arch, z = H(x, y), c = '#d9d2c2';
+    for (const q of [-19, -11, -5, 5, 11, 19]) for (const d of [-4, 4]) put(box(2.6, 20, 2.6), c, x + q, y + d, z + 10);
+    put(box(43, 3.5, 12), c, x, y, z + 21.7); put(box(20, 3, 9), c, x, y, z + 25);
+    put(new THREE.TorusGeometry(5, .9, 10, 32, Math.PI), c, x, y - 4, z + 13);
+    for (const s of [-1, 1]) { put(cyl(.5, 1.2, 6, 10), '#e0b23c', x + s * 1.6, y, z + 29.5, 11); put(new THREE.SphereGeometry(.6, 12, 10), '#e0b23c', x + s * 1.6, y, z + 33, 11); }
+    put(cyl(1.2, 1.2, 6, 14).rotateZ(Math.PI / 2), '#e0b23c', x, y, z + 35, 11);
+  }
+  const m = new THREE.Mesh(mergeGeometries(out), mat);
+  m.castShadow = m.receiveShadow = true;
+  return m;
 }

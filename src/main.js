@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadTile, tileOf, toXY } from './data.js';
-import { build, blocked, night, snow, tick, ground as makeGround, floor } from './world.js';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, places, autumn } from './world.js';
 import { loadDem, H } from './terrain.js';
 import { signs } from './signs.js';
 import { traffic, weather, sound } from './life.js';
@@ -32,7 +32,7 @@ let street = '';
 
 let mode = 2, time = 0, sky = 0, speed = 0, yaw = .53, pitch = -.25, audio, egg = -1, note = '', nextChime = 0;
 function paint() {
-  const [c, h, s, n] = [['#a9c8e8', 2, 1.5, 0], ['#e8976a', 1.1, 1.2, .5], ['#0d1430', .5, .15, 1]][time];
+  const [c, h, s, n] = [['#a9c8e8', 2, 1.5, 0], ['#f27d3c', 1.1, 1.2, .5], ['#0d1430', .5, .15, 1]][time];
   const col = sky ? new THREE.Color(c).lerp(new THREE.Color('#777f88'), .6 * (1 - n)) : new THREE.Color(c);
   dome.material.uniforms.a.value.copy(col); dome.material.uniforms.b.value.set(sky ? '#59616c' : ['#3f7cc4', '#4b5a8c', '#050a1c'][time]); scene.fog = new THREE.Fog(col, 300, sky ? 900 : 1800);
   hemi.intensity = h; sun.intensity = sky ? s * .3 : s; night.value = n; snow.value = sky === 2 ? 1 : 0;
@@ -47,6 +47,12 @@ function setMode() {
   p.y = mode ? 1.5 : 1.7; pitch = 0;
 }
 const actions = {
+  KeyG: () => autumn.value = 1 - autumn.value,
+  KeyE: () => { // облёт мест: камера в нужной стороне смотрит на объект
+    const [[x, y], d, h, look, ry] = places[egg = (egg + 1) % places.length];
+    mode = 2; speed = 0; yaw = ry; pitch = -Math.atan2(h - look, d || 400);
+    cam.position.set(x + Math.sin(ry) * d, H(x, y) + h, -y + Math.cos(ry) * d);
+  },
   KeyF: setMode, KeyT: () => { time = (time + 1) % 3; paint(); }, KeyR: () => { sky = (sky + 1) % 3; paint(); },
 };
 const keys = {}, touches = new Map();
@@ -124,7 +130,7 @@ function stream() {
     if (tiles.has('big') && loading.size < 4 && !tiles.has(key) && !loading.has(key)) load(key, i, j);
   }
 }
-loadDem().then(() => setInterval(stream, 300));
+loadDem().then(() => { scene.add(landmarks()); setInterval(stream, 300); });
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
