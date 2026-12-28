@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { facades } from './textures.js?v=093';
-import { H } from './terrain.js?v=093';
+import { facades } from './textures.js?v=094';
+import { H } from './terrain.js?v=094';
 
 const autumnU = { value: 0 };
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
@@ -35,6 +35,10 @@ float glow=0.;
       vec3 tx=(st==0?textureGrad(t0,uv,dx,dy):st==1?textureGrad(t1,uv,dx,dy):st==2?textureGrad(t2,uv,dx,dy):st==3?textureGrad(t3,uv,dx,dy):textureGrad(t4,uv,dx,dy)).rgb;
       float win=step(o.x,f.x)*step(f.x,o.y)*step(o.z,f.y)*step(f.y,o.w);
       col=mix(col*tx*1.5,tx,win);
+      if(st==2){
+        col=mix(vec3(.03,.08,.18),vec3(.28,.48,.74),clamp(vnoise(vec2(along*.03,wp.y*.012))*1.4-.2,0.,1.));
+        col*=1.-.4*step(.92,fract(wp.y/3.6))*near;
+      }
       glow=win*step(.6,h21(floor(uv*4.)))*night;
       if(wp.y<3.8 && st==0){
         float shop=band(fract(along/4.5),.12,.88,.02)*band(wp.y,.5,3.1,.05);
@@ -50,8 +54,8 @@ float glow=0.;
     col*=1.-.3*(1.-band(f.x,.04,.96,.02)*band(f.y,.04,.96,.02))*near;
   } else if(k==8){
     float a=vnoise(wp.xz*.12+vec2(tick*.35,tick*.2)), b=vnoise(wp.xz*.4-vec2(tick*.25,0.));
-    col*=.75+.35*a+.2*b;
-    col+=vec3(.25,.35,.45)*smoothstep(.62,.9,a*b+.25)*(1.-night*.8);
+    col=mix(col*(.85+.2*a+.1*b),vec3(.16,.3,.48),.4*(1.-night));
+    col+=vec3(.12)*smoothstep(.75,.95,a*b+.3)*near*(1.-night);
   } else if(k==9 || k==10){
     col*=k==10 ? .95+.1*vnoise(wp.xz/6.)+(vnoise(wp.xz*2.5)-.5)*.15*near : .85+.3*vnoise(wp.xz/3.)+(vnoise(wp.xz*2.5)-.5)*.4*near;
   } else if((k<=3||k==5||k==12) && wp.y>2.){
@@ -181,6 +185,28 @@ leaves.onBeforeCompile = s => {
 const walls = ['#c9a45c', '#c08a6a', '#c8bfae', '#9fae9c', '#b9766a', '#d3c08f', '#a9b4bc'];
 const roofs = ['#7d3b32', '#56675c', '#6d7075', '#4c5058', '#8a5a40'];
 
+function hip(r, z, color) {
+  let turn = 0, area = 0, longest = 0;
+  for (let i = 0; i < r.length; i++) {
+    const a = r[i], b = r[(i + 1) % r.length], c = r[(i + 2) % r.length], k = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(k) > 2) { if (turn && Math.sign(k) !== turn) return null; turn = Math.sign(k); }
+    area += a[0] * b[1] - b[0] * a[1]; longest = Math.max(longest, Math.hypot(b[0] - a[0], b[1] - a[1]));
+  }
+  const h = Math.min(4.5, Math.abs(area) / 2 / (longest || 1) * .28);
+  const cx = r.reduce((s, p) => s + p[0], 0) / r.length, cy = r.reduce((s, p) => s + p[1], 0) / r.length;
+  const top = r.map(p => [p[0] + (cx - p[0]) * .45, p[1] + (cy - p[1]) * .45]), v = [];
+  const add = (p, y) => v.push(p[0], y, -p[1]);
+  r.forEach((a, i) => {
+    const j = (i + 1) % r.length, b = r[j];
+    add(a, z); add(b, z); add(top[j], z + h); add(a, z); add(top[j], z + h); add(top[i], z + h);
+    if (i > 0 && i < r.length - 1) { add(top[0], z + h); add(top[i], z + h); add(top[j], z + h); }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  g.computeVertexNormals();
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2));
+  return paint(g, color, 1);
+}
 export function build(items) {
   const group = new THREE.Group(), parks = group.userData.parks = [], roads = group.userData.roads = [], houses = [], flat = [], trees = [], rings = [], signs = group.userData.signs = [];
   items.forEach((f, n) => {
@@ -250,6 +276,10 @@ export function build(items) {
         const from = houses.length, base = Math.min(...r.map(p => H(...p)));
         houses.push(slab(r, f.inner, min, h - rh, color, kind, t['roof:colour'] || (holy ? (color.r > color.g * 1.8 && area > 150 ? '#9aa3a8' : null) : roofs[seed % roofs.length])));
         if (shaped) houses.push(roof(r, t['roof:shape'], h - rh, rh, tone(t['roof:colour'] || '#' + color.getHexString())));
+        if (kind === 1 && !shaped && !t['building:part'] && h < 22 && r.length <= 8 && area < 3000 && !f.inner.length) {
+          const g = hip(r, h, t['roof:colour'] ? tone(t['roof:colour']) : roofs[seed % roofs.length]);
+          if (g) houses.push(g);
+        }
         if (series) details(r, h, series, color);
         for (let i = from; i < houses.length; i++) lift(houses[i], base);
         if (min < 2) solid(r);
@@ -419,7 +449,7 @@ const at = (lat, lon) => [(lon - 37.6175) * 111320 * Math.cos(55.752 * Math.PI /
 const basil = at(55.75252, 37.62309), worker = at(55.82837, 37.64645), arch = at(55.82623, 37.63759), city = at(55.7495, 37.5395);
 const own = [[basil, 32], [worker, 25], [arch, 35]];
 export { autumnU as autumn };
-export const places = [[basil, 100, 70, 25, -2.36], [arch, 110, 35, 14, 0], [worker, 105, 45, 42, 0], [city, 900, 260, 120, .9], [at(55.7101, 37.5423), 0, 90, 90, -.5]];
+export const places = [[basil, 100, 70, 25, -2.36], [arch, 110, 35, 14, 0], [worker, 105, 45, 42, .85], [city, 900, 260, 120, .9], [at(55.7101, 37.5423), 0, 90, 90, -.5]];
 export function landmarks() {
   const out = [];
   const put = (g, c, x, y, z, kind = 0, ry = 0) => out.push(paint((g.index ? g.toNonIndexed() : g).rotateY(ry).translate(x, z, -y), c, kind));

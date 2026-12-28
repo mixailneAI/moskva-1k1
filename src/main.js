@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { loadTile, tileOf, toXY } from './data.js?v=093';
-import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, places, autumn } from './world.js?v=093';
-import { loadDem, H } from './terrain.js?v=093';
-import { signs } from './signs.js?v=093';
-import { traffic, weather, sound } from './life.js?v=093';
+import { loadTile, tileOf, toXY } from './data.js?v=094';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, places, autumn } from './world.js?v=094';
+import { loadDem, H } from './terrain.js?v=094';
+import { signs } from './signs.js?v=094';
+import { traffic, weather, sound } from './life.js?v=094';
 
 const $ = id => document.getElementById(id);
-$('osm').textContent = '© участники OpenStreetMap · 0.9.3';
+$('osm').textContent = '© участники OpenStreetMap · 0.9.4';
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); document.body.append(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(70, 1, .5, 4000);
@@ -21,9 +21,21 @@ Object.assign(sun.shadow.camera, { left: -250, right: 250, top: 250, bottom: -25
 sun.shadow.bias = -.0005; sun.shadow.normalBias = .6;
 const dome = new THREE.Mesh(new THREE.SphereGeometry(1000, 24, 12), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthTest: false, depthWrite: false,
-  uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() } },
-  vertexShader: 'varying float h; void main(){h=normalize(position).y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: 'uniform vec3 a,b; varying float h; void main(){gl_FragColor=vec4(mix(a,b,pow(clamp(h,0.,1.),.6)),1.);\n#include <colorspace_fragment>\n}'
+  uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, t: tick, cover: { value: .5 } },
+  vertexShader: 'varying vec3 v; void main(){v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `uniform vec3 a,b; uniform float t,cover; varying vec3 v;
+    float r(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+    float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(r(i),r(i+vec2(1.,0.)),f.x),mix(r(i+vec2(0.,1.)),r(i+vec2(1.)),f.x),f.y);}
+    void main(){
+      vec3 d=normalize(v); float y=clamp(d.y,0.,1.);
+      vec3 col=mix(a,b,pow(y,.6));
+      vec2 p=d.xz/(y+.2)*2.+vec2(t*.008,0.);
+      float c=n(p)*.55+n(p*2.3)*.3+n(p*5.1)*.15;
+      c=smoothstep(1.-cover,1.25-cover,c)*smoothstep(.02,.2,y);
+      col=mix(col,mix(a,vec3(1.),.7)*(.3+.7*min(1.,b.b*3.)),c*.85);
+      gl_FragColor=vec4(col,1.);
+      #include <colorspace_fragment>
+    }`
 }));
 dome.renderOrder = -1; dome.frustumCulled = false; scene.add(dome);
 const resize = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
@@ -36,7 +48,7 @@ function paint() {
   const [c, h, s, n] = [['#a9c8e8', 2, 1.5, 0], ['#f27d3c', 1.1, 1.2, .5], ['#0d1430', .5, .15, 1]][time];
   const col = sky ? new THREE.Color(c).lerp(new THREE.Color('#777f88'), .6 * (1 - n)) : new THREE.Color(c);
   dome.material.uniforms.a.value.copy(col); dome.material.uniforms.b.value.set(sky ? '#59616c' : ['#3f7cc4', '#4b5a8c', '#050a1c'][time]); scene.fog = new THREE.Fog(col, 300, sky ? 900 : 1800);
-  hemi.intensity = h; sun.intensity = sky ? s * .3 : s; night.value = n; snow.value = sky === 2 ? 1 : 0;
+  dome.material.uniforms.cover.value = sky ? .75 : .5; hemi.intensity = h; sun.intensity = sky ? s * .3 : s; night.value = n; snow.value = sky === 2 ? 1 : 0;
   
 }
 paint(); cam.position.set(500, 90, 200); cam.rotation.order = 'YXZ';
@@ -54,6 +66,7 @@ const actions = {
     mode = 2; speed = 0; yaw = ry; pitch = -Math.atan2(h - look, d || 400);
     cam.position.set(x + Math.sin(ry) * d, H(x, y) + h, -y + Math.cos(ry) * d);
   },
+  menu: () => $('nav').hidden = !$('nav').hidden,
   KeyF: setMode, KeyT: () => { time = (time + 1) % 3; paint(); }, KeyR: () => { sky = (sky + 1) % 3; paint(); },
 };
 const keys = {}, touches = new Map();
