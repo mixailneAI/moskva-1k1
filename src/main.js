@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { loadTile, tileOf, toXY } from './data.js';
-import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, places, autumn } from './world.js';
-import { loadDem, H } from './terrain.js';
-import { signs } from './signs.js';
-import { traffic, weather, sound } from './life.js';
+import { loadTile, tileOf, toXY } from './data.js?v=092';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, places, autumn } from './world.js?v=092';
+import { loadDem, H } from './terrain.js?v=092';
+import { signs } from './signs.js?v=092';
+import { traffic, weather, sound } from './life.js?v=092';
 
 const $ = id => document.getElementById(id);
+$('osm').textContent = '© участники OpenStreetMap · 0.9.2';
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); document.body.append(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(70, 1, .5, 4000);
@@ -56,7 +57,7 @@ const actions = {
   KeyF: setMode, KeyT: () => { time = (time + 1) % 3; paint(); }, KeyR: () => { sky = (sky + 1) % 3; paint(); },
 };
 const keys = {}, touches = new Map();
-const wake = () => audio ||= sound();
+const wake = () => { try { audio ||= sound(); } catch {} };
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; wake(); keys[e.code] = 1; if (!e.repeat) actions[e.code]?.(); });
 addEventListener('keyup', e => keys[e.code] = 0);
 for (const b of document.querySelectorAll('button')) b.onclick = () => { wake(); actions[b.id]?.(); b.blur(); };

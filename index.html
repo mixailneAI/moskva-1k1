@@ -7,9 +7,9 @@ canvas{display:block}div{position:fixed;left:12px;color:#fff;background:#6e1f1cc
 #osm{font-size:11px}@media(orientation:portrait){#hud{top:170px;max-width:80vw}}
 </style>
 <div id="hud" hidden></div>
-<script>addEventListener('error', e => { const d = document.createElement('div'); d.style.top = '45%'; d.textContent = 'Ошибка: ' + e.message + ' ' + (e.lineno || ''); document.body.append(d); }, { once: true });</script><div id="osm">© участники OpenStreetMap · 0.9.1</div>
+<script>addEventListener('error', e => { const d = document.createElement('div'); d.style.top = '45%'; d.textContent = 'Ошибка: ' + e.message + ' ' + (e.lineno || ''); document.body.append(d); }, { once: true });</script><div id="osm">© участники OpenStreetMap</div>
 <nav><button id="KeyF">Режим</button><button id="KeyT">Время</button><button id="KeyR">Погода</button><button id="KeyE">Места</button><button id="KeyG">Сезон</button><button id="Space">▲</button><button id="KeyC">▼</button></nav>
 <canvas id="map" width="150" height="150"></canvas>
 <input id="q" placeholder="Адрес в Москве" enterkeyhint="search">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="./src/main.js?v=092"></script>
