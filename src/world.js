@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { facades } from './textures.js?v=092';
-import { H } from './terrain.js?v=092';
+import { facades } from './textures.js?v=093';
+import { H } from './terrain.js?v=093';
 
 const autumnU = { value: 0 };
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
@@ -419,7 +419,7 @@ const at = (lat, lon) => [(lon - 37.6175) * 111320 * Math.cos(55.752 * Math.PI /
 const basil = at(55.75252, 37.62309), worker = at(55.82837, 37.64645), arch = at(55.82623, 37.63759), city = at(55.7495, 37.5395);
 const own = [[basil, 32], [worker, 25], [arch, 35]];
 export { autumnU as autumn };
-export const places = [[basil, 100, 70, 25, -2.36], [arch, 110, 35, 14, 0], [worker, 110, 45, 35, 0], [city, 900, 260, 120, .9], [at(55.7101, 37.5423), 0, 90, 90, -.5]];
+export const places = [[basil, 100, 70, 25, -2.36], [arch, 110, 35, 14, 0], [worker, 105, 45, 42, 0], [city, 900, 260, 120, .9], [at(55.7101, 37.5423), 0, 90, 90, -.5]];
 export function landmarks() {
   const out = [];
   const put = (g, c, x, y, z, kind = 0, ry = 0) => out.push(paint((g.index ? g.toNonIndexed() : g).rotateY(ry).translate(x, z, -y), c, kind));
@@ -454,25 +454,67 @@ export function landmarks() {
     [[-9, 9], [9, 9], [-9, -9], [9, -9]].forEach(([a, b], i) => { tower(x + a, y + b, z + 6, 2.5, 13); dome(x + a, y + b, z + 20, 3, 5.5, i & 1 ? '#2f7d4f' : '#b5452f', '#dcc77a', i & 1); });
     tower(x + 19, y - 9, z, 3.5, 20); put(new THREE.ConeGeometry(3.6, 14, 8), '#2b5a48', x + 19, y - 9, z + 29);
   }
+  // конечность или складка от точки a к точке b; точки: [на восток, на юг, вверх]
+  const limb = (o, a, b, r1, r2, col, flat = 1) => {
+    const A = new THREE.Vector3(a[0], a[2], a[1]), B = new THREE.Vector3(b[0], b[2], b[1]), d = B.clone().sub(A);
+    const g = new THREE.CylinderGeometry(r2, r1, d.length(), 14).scale(1, 1, flat);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+    const M = A.clone().add(B).multiplyScalar(.5);
+    put(g.translate(M.x, M.y, M.z), col, o[0], o[1], o[2], 11);
+    if (flat === 1) put(new THREE.SphereGeometry(r2, 14, 10).translate(B.x, B.y, B.z), col, o[0], o[1], o[2], 11);
+  };
   {
-    const [x, y] = worker, z = H(x, y), stone = '#bdb7aa', steel = '#c3ccd6';
-    put(box(30, 8, 16), stone, x, y, z + 4, 4); put(box(13, 24, 9), stone, x, y, z + 20); put(box(10, 3, 10), stone, x, y, z + 33);
-    for (const [s, tool] of [[-1, 'hammer'], [1, 'sickle']]) {
-      const px = x + s * 2.6;
-      for (const q of [-1, 1]) put(cyl(.6, .8, 9, 10).rotateX(q * .12), steel, px + q * .8, y, z + 39, 11);
-      put(cyl(1.3, 2.6, 6, 12), steel, px, y, z + 45, 11); put(cyl(1.7, 1.3, 5, 12), steel, px, y, z + 50, 11);
-      put(new THREE.SphereGeometry(1.2, 16, 12), steel, px, y, z + 54, 11);
-      put(cyl(.4, .6, 9, 8).rotateZ(s * .45), steel, px - s * .6, y, z + 56, 11);
-      put(tool === 'hammer' ? box(3, 1.2, 1) : new THREE.TorusGeometry(1.6, .25, 8, 20, Math.PI * 1.4), steel, x + s * .4, y, z + 61, 11);
+    const [x, y] = worker, z = H(x, y), stone = '#c9c2b4', dark = '#7a5a4c', steel = '#c5ced8';
+    put(box(34, 3, 22), dark, x, y, z + 1.5); put(box(28, 5, 17), dark, x, y, z + 5.5);
+    [[15, 10, 12, 14], [12, 8.5, 9, 24.5], [10, 7.5, 5, 31.5]].forEach(([w, d, h, c]) => {
+      put(box(w, h, d), stone, x, y, z + c); put(box(w + .8, .6, d + .8), '#a89f90', x, y, z + c + h / 2);
+      for (let q = -w / 2 + 1; q < w / 2; q += 1.6) put(box(.5, h, .4), '#ddd7ca', x + q, y - d / 2, z + c);
+    });
+    const o = [x, y, z + 34];
+    for (const s of [-1, 1]) {
+      const hip = [s * 2.6, 0, 11], chest = [s * 2.3, 1.2, 17], hand = [s * .5, 2.6, 25.5];
+      limb(o, hip, [s * 2.3, 2.6, 6], 1.2, .85, steel); limb(o, [s * 2.3, 2.6, 6], [s * 2.3, 3.4, .4], .8, .55, steel);
+      limb(o, hip, [s * 3.1, -1.8, 5.8], 1.2, .85, steel); limb(o, [s * 3.1, -1.8, 5.8], [s * 3.6, -4.8, .4], .8, .55, steel);
+      limb(o, hip, chest, 1.3, 1.8, steel); limb(o, chest, [s * 2.2, 1.6, 19], .7, .6, steel);
+      put(new THREE.SphereGeometry(1.15, 20, 16), steel, x + s * 2.2, y - 1.7, o[2] + 20.2, 11);
+      limb(o, [s * 1.6, 1.3, 17.6], [s * .9, 2.1, 21.4], .75, .55, steel); limb(o, [s * .9, 2.1, 21.4], hand, .55, .38, steel);
+      limb(o, [s * 3.6, 1, 17.6], [s * 5.8, -.8, 15.2], .75, .55, steel); limb(o, [s * 5.8, -.8, 15.2], [s * 7.8, -2.8, 13.6], .55, .35, steel);
+      limb(o, hand, [s * .2, 2.8, 28], .22, .22, steel);
     }
+    limb(o, [2.6, .2, 12], [2.9, -1, 4.5], 3, 1.4, steel); // юбка
+    for (const [a, b, r] of [[[0, 0, 16], [-2, -9, 15], 1.8], [[0, -1, 14], [3, -11, 12], 2.2], [[2, -1, 9], [5, -8, 6], 1.6]]) limb(o, a, b, .4, r, '#b4bec9', .2);
+    put(box(3.4, 1.3, 1.3), steel, x - .2, y - 2.8, o[2] + 28.4, 11);
+    put(new THREE.TorusGeometry(1.9, .3, 10, 28, Math.PI * 1.45).rotateZ(-.3), steel, x + .9, y - 2.8, o[2] + 29.6, 11);
   }
   {
-    const [x, y] = arch, z = H(x, y), c = '#d9d2c2';
-    for (const q of [-19, -11, -5, 5, 11, 19]) for (const d of [-4, 4]) put(box(2.6, 20, 2.6), c, x + q, y + d, z + 10);
-    put(box(43, 3.5, 12), c, x, y, z + 21.7); put(box(20, 3, 9), c, x, y, z + 25);
-    put(new THREE.TorusGeometry(5, .9, 10, 32, Math.PI), c, x, y - 4, z + 13);
-    for (const s of [-1, 1]) { put(cyl(.5, 1.2, 6, 10), '#e0b23c', x + s * 1.6, y, z + 29.5, 11); put(new THREE.SphereGeometry(.6, 12, 10), '#e0b23c', x + s * 1.6, y, z + 33, 11); }
-    put(cyl(1.2, 1.2, 6, 14).rotateZ(Math.PI / 2), '#e0b23c', x, y, z + 35, 11);
+    const [x, y] = arch, z = H(x, y), c = '#d8d1c0', light = '#ece7da', gold = '#e3b33a';
+    const face = new THREE.Shape(); face.moveTo(-23, 0);
+    for (const [a, b, h] of [[-19.5, -15.5, 17], [-12, -8, 17], [-5, 5, 12.5], [8, 12, 17], [15.5, 19.5, 17]]) {
+      face.lineTo(a, 0); face.lineTo(a, h);
+      if (b - a > 6) face.absarc(0, h, 5, Math.PI, 0, true); else face.lineTo(b, h);
+      face.lineTo(b, 0);
+    }
+    face.lineTo(23, 0); face.lineTo(23, 22); face.lineTo(-23, 22);
+    put(new THREE.ExtrudeGeometry(face, { depth: 9, bevelEnabled: false, curveSegments: 32 }).translate(0, 0, -4.5), c, x, y, z);
+    for (const d of [-4.8, 4.8]) {
+      for (const q of [-21.3, -13.8, -6.6, 6.6, 13.8, 21.3]) {
+        put(box(2, 19, .8), light, x + q, y + d, z + 10.5); put(box(2.6, 1, 1.2), light, x + q, y + d, z + .5); put(box(2.6, 1.2, 1.2), light, x + q, y + d, z + 20.6);
+        for (const h of [6, 14]) put(box(1.3, 3, .3), '#c2b9a4', x + q, y + d * 1.09, z + h);
+      }
+      put(new THREE.TorusGeometry(5.7, .65, 12, 48, Math.PI), light, x, y + d, z + 12.5);
+      for (let q = -22; q <= 22; q += 1.4) put(box(.7, .7, .6), light, x + q, y + d * 1.12, z + 23.3);
+    }
+    put(box(47, 1, 11), light, x, y, z + 22.4); put(box(46, 2.2, 10), c, x, y, z + 24.6); put(box(49, .8, 12), light, x, y, z + 26.1);
+    put(box(20, 3, 8), c, x, y, z + 28); put(box(12, 1.6, 6), light, x, y, z + 30.3);
+    for (const q of [-22, -15, 15, 22]) { put(cyl(1.3, .7, 2.2, 12), light, x + q, y, z + 27.6); put(new THREE.SphereGeometry(1, 14, 10), light, x + q, y, z + 29.4); }
+    const o = [x, y, z + 31];
+    for (const s of [-1, 1]) {
+      limb(o, [s * 2.4, 0, 0], [s * 1.9, 0, 4.2], .7, .9, gold); limb(o, [s * 1.9, 0, 4.2], [s * 1.7, 0, 7], .9, 1, gold);
+      put(new THREE.SphereGeometry(.75, 16, 12), gold, x + s * 1.6, y, z + 39.4, 11);
+      limb(o, [s * 2.4, 0, 6.6], [s * 1.8, 0, 10], .38, .3, gold); limb(o, [s * 1, 0, 6.6], [s * .4, 0, 10], .38, .3, gold);
+    }
+    limb(o, [-3.4, 0, 10.6], [3.4, 0, 10.6], 1.1, 1.1, gold);
+    for (let q = -3.5; q <= 3.5; q += .7) limb(o, [q * .4, 0, 10.6], [q * 1.25, 0, 12.6 - Math.abs(q) * .2], .2, .45, gold);
   }
   const m = new THREE.Mesh(mergeGeometries(out), mat);
   m.castShadow = m.receiveShadow = true;

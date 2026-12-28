@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { loadTile, tileOf, toXY } from './data.js?v=092';
-import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, places, autumn } from './world.js?v=092';
-import { loadDem, H } from './terrain.js?v=092';
-import { signs } from './signs.js?v=092';
-import { traffic, weather, sound } from './life.js?v=092';
+import { loadTile, tileOf, toXY } from './data.js?v=093';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, places, autumn } from './world.js?v=093';
+import { loadDem, H } from './terrain.js?v=093';
+import { signs } from './signs.js?v=093';
+import { traffic, weather, sound } from './life.js?v=093';
 
 const $ = id => document.getElementById(id);
-$('osm').textContent = '© участники OpenStreetMap · 0.9.2';
+$('osm').textContent = '© участники OpenStreetMap · 0.9.3';
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); document.body.append(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(70, 1, .5, 4000);

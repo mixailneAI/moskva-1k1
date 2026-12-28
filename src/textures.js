@@ -13,11 +13,12 @@ export const facades = rects.map(([x0, x1, y0, y1], style) => {
     if (style === 1 || style === 3 || style === 4) { box('#0006', X, Y, 256, 4); box('#0006', X, Y, 4, 256); }
     if (style === 3) for (let r = 0; r < 256; r += 16) box('#0001', X, Y + r, 256, 2);
     if (style === 4) { if (i === 0) box('#8a5a48', X, Y, 256, 256); box('#8a5a48', X, Y + 236, 256, 20); }
-    box('#f2f0ea', x, y, w, h);
-    const sky = g.createLinearGradient(x, y, x + w * .4, y + h); sky.addColorStop(0, rnd() > .5 ? '#7fa0c4' : '#4d6584'); sky.addColorStop(.5, '#223246'); sky.addColorStop(1, '#121a27');
+    box(style === 2 ? '#41597a' : '#f2f0ea', x, y, w, h);
+    const sky = g.createLinearGradient(x, y, x + w * .4, y + h); const lit = rnd() > .5 ? '#7fa0c4' : '#4d6584';
+    (style === 2 ? ['#b4d2f0', '#5b89bb', '#31537d'] : [lit, '#223246', '#121a27']).forEach((v, k) => sky.addColorStop(k / 2, v));
     g.fillStyle = sky; g.fillRect(x + 9, y + 9, w - 18, h - 18);
-    if (rnd() > .55) box(['#d9cdb0', '#e8e4da', '#9a6a5a', '#8ea0a8'][rnd() * 4 | 0], x + 9, y + 9, (w - 18) * (.25 + rnd() * .3), h - 18);
-    box('#f2f0ea', x + w / 2 - 4, y, 8, h); if (style !== 2) box('#f2f0ea', x, y + h * .32, w, 7);
+    if (style !== 2 && rnd() > .55) box(['#d9cdb0', '#e8e4da', '#9a6a5a', '#8ea0a8'][rnd() * 4 | 0], x + 9, y + 9, (w - 18) * (.25 + rnd() * .3), h - 18);
+    box(style === 2 ? '#41597a' : '#f2f0ea', x + w / 2 - 2, y, style === 2 ? 4 : 8, h); if (style !== 2) box('#f2f0ea', x, y + h * .32, w, 7);
     box('#0007', x + 9, y + 9, w - 18, 12);
     if (style !== 2) { box('#fafafa', x - 8, y + h, w + 16, 9); box('#0005', x - 8, y + h + 9, w + 16, 7); }
     if (style && style !== 2 && i % 2) { box('#b9bcc0', x - 14, y + h * .62, w + 28, h * .42); for (let b = 0; b < w + 28; b += 18) box('#0004', x - 14 + b, y + h * .66, 5, h * .34); box('#eee', x - 16, y + h * .6, w + 32, 9); }
