@@ -1,20 +1,22 @@
 import * as THREE from 'three';
-import { loadTile, tileOf, toXY } from './data.js?v=094';
-import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, places, autumn } from './world.js?v=094';
-import { loadDem, H } from './terrain.js?v=094';
-import { signs } from './signs.js?v=094';
-import { traffic, weather, sound } from './life.js?v=094';
+import { loadTile, tileOf, toXY } from './data.js?v=095';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, places, autumn } from './world.js?v=095';
+import { loadDem, H } from './terrain.js?v=095';
+import { signs } from './signs.js?v=095';
+import { traffic, weather, sound } from './life.js?v=095';
 
 const $ = id => document.getElementById(id);
-$('osm').textContent = '© участники OpenStreetMap · 0.9.4';
+$('osm').textContent = '© участники OpenStreetMap · 0.9.5';
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); document.body.append(renderer.domElement);
+const best = Math.min(devicePixelRatio, 2);
+let ratio = Math.min(best, 1.5), frames = 0, mark = 0, last = 0, loaded = false, glide = null, vf = 0, vs = 0;
+renderer.setPixelRatio(ratio); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2; document.body.append(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(70, 1, .5, 4000);
 const hemi = new THREE.HemisphereLight('#dfeaff', '#6b5f50', 2), sun = new THREE.DirectionalLight('#fff', 1.5);
 sun.position.set(1, 2, 1);
 const ground = makeGround();
 scene.add(hemi, sun, sun.target, ground);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 sun.castShadow = true;
 sun.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -250, right: 250, top: 250, bottom: -250, far: 1500 });
@@ -45,7 +47,7 @@ let street = '';
 
 let mode = 2, time = 0, sky = 0, speed = 0, yaw = .53, pitch = -.25, audio, egg = -1, note = '', nextChime = 0;
 function paint() {
-  const [c, h, s, n] = [['#a9c8e8', 2, 1.5, 0], ['#f27d3c', 1.1, 1.2, .5], ['#0d1430', .5, .15, 1]][time];
+  const [c, h, s, n] = [['#a9c8e8', 1.6, 2.4, 0], ['#f27d3c', 1.1, 1.2, .5], ['#0d1430', .5, .15, 1]][time];
   const col = sky ? new THREE.Color(c).lerp(new THREE.Color('#777f88'), .6 * (1 - n)) : new THREE.Color(c);
   dome.material.uniforms.a.value.copy(col); dome.material.uniforms.b.value.set(sky ? '#59616c' : ['#3f7cc4', '#4b5a8c', '#050a1c'][time]); scene.fog = new THREE.Fog(col, 300, sky ? 900 : 1800);
   dome.material.uniforms.cover.value = sky ? .75 : .5; hemi.intensity = h; sun.intensity = sky ? s * .3 : s; night.value = n; snow.value = sky === 2 ? 1 : 0;
@@ -65,8 +67,9 @@ const actions = {
     const [[x, y], d, h, look, ry] = places[egg = (egg + 1) % places.length];
     mode = 2; speed = 0; yaw = ry; pitch = -Math.atan2(h - look, d || 400);
     cam.position.set(x + Math.sin(ry) * d, H(x, y) + h, -y + Math.cos(ry) * d);
+    glide = cam.position.clone(); cam.position.y += 120; // плавный спуск к объекту
   },
-  menu: () => $('nav').hidden = !$('nav').hidden,
+  menu: () => $('nav').classList.toggle('open'),
   KeyF: setMode, KeyT: () => { time = (time + 1) % 3; paint(); }, KeyR: () => { sky = (sky + 1) % 3; paint(); },
 };
 const keys = {}, touches = new Map();
@@ -151,6 +154,8 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05), p = cam.position;
   let f = (keys.KeyW || 0) - (keys.KeyS || 0), s = (keys.KeyD || 0) - (keys.KeyA || 0);
   for (const t of touches.values()) if (t.stick) { f += Math.max(-1, Math.min(1, (t.sy - t.y) / 60)); s += Math.max(-1, Math.min(1, (t.x - t.sx) / 60)); }
+  f = vf += (f - vf) * Math.min(1, dt * 7); s = vs += (s - vs) * Math.min(1, dt * 7);
+  if (glide) { p.lerp(glide, Math.min(1, dt * 2.5)); if (f || s || p.distanceTo(glide) < 1) glide = null; }
   let dx, dz;
   if (mode === 1) {
     speed = Math.max(-8, Math.min(35, (speed + f * 14 * dt) * (1 - .5 * dt)));
@@ -164,12 +169,28 @@ renderer.setAnimationLoop(() => {
   }
   if (mode === 2 || !blocked(p.x + dx, -p.z)) p.x += dx;
   if (mode === 2 || !blocked(p.x, -(p.z + dz))) p.z += dz;
-  tick.value = clock.elapsedTime; cam.rotation.set(pitch, yaw, 0); dome.position.copy(p); sun.position.set(p.x + 200, H(p.x, -p.z) + 350, p.z + 150); sun.target.position.set(p.x, H(p.x, -p.z), p.z); const gh = mode === 2 ? H(p.x, -p.z) : floor(p.x, -p.z);
+  tick.value = clock.elapsedTime; cam.rotation.set(pitch, yaw, 0); dome.position.copy(p); sun.position.set(p.x + 280, H(p.x, -p.z) + 240, p.z + 150); sun.target.position.set(p.x, H(p.x, -p.z), p.z); const gh = mode === 2 ? H(p.x, -p.z) : floor(p.x, -p.z);
   p.y = mode === 2 ? Math.max(gh + 3, p.y) : gh + (mode ? 1.5 : 1.7);
   move(dt, [...tiles.values()].flatMap(t => t.g.userData.roads), p); fall(dt, sky, p);
   audio?.set(speed, mode === 1, sky === 1);
   if (audio && Math.hypot(p.x, p.z) < 600 && clock.elapsedTime > nextChime) { audio.chime(); nextChime = clock.elapsedTime + 60; }
   const text = note, hud = $('hud');
   hud.hidden = !text; if (hud.textContent !== text) hud.textContent = text;
+  if (++frames % 3 === 0 || !loaded) renderer.shadowMap.needsUpdate = true;
+  if (!loaded) loader();
+  const now = clock.elapsedTime;
+  if (loaded && now - mark > 3) { // под слабый телефон снижаем разрешение
+    const fps = (frames - last) / (now - mark), next = fps < 28 ? Math.max(1, ratio - .25) : fps > 52 ? Math.min(best, ratio + .25) : ratio;
+    if (next !== ratio) { renderer.setPixelRatio(ratio = next); resize(); }
+    mark = now; last = frames;
+  }
   renderer.render(scene, cam);
 });
+
+function loader() {
+  const [ci, cj] = tileOf(cam.position.x, -cam.position.z);
+  let n = tiles.has('big') ? 1 : 0;
+  for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (tiles.has((ci + a) + '_' + (cj + b))) n++;
+  $('bar').style.width = n * 10 + '%';
+  if (n === 10 || clock.elapsedTime > 30) { loaded = true; $('load').classList.add('done'); }
+}

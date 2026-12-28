@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { facades } from './textures.js?v=094';
-import { H } from './terrain.js?v=094';
+import { facades } from './textures.js?v=095';
+import { H } from './terrain.js?v=095';
 
 const autumnU = { value: 0 };
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
@@ -14,6 +14,7 @@ float band(float x,float a,float b,float d){ return smoothstep(a-d,a+d,x)-smooth
 const BODY = `#include <color_fragment>
 float glow=0.;
 {
+  float fres=pow(1.-abs(dot(normalize(vViewPosition),normalize(vNormal))),3.);
   int k=int(vk+.5);
   vec3 col=diffuseColor.rgb;
   float px=length(fwidth(wp))+.001;
@@ -40,6 +41,7 @@ float glow=0.;
         col*=1.-.4*step(.92,fract(wp.y/3.6))*near;
       }
       glow=win*step(.6,h21(floor(uv*4.)))*night;
+      col=mix(col,vec3(.4,.58,.82),fres*win*.8*(1.-night));
       if(wp.y<3.8 && st==0){
         float shop=band(fract(along/4.5),.12,.88,.02)*band(wp.y,.5,3.1,.05);
         col=mix(diffuseColor.rgb*.45,vec3(.03,.05,.07),shop); glow=shop*.7*night;
@@ -55,6 +57,7 @@ float glow=0.;
   } else if(k==8){
     float a=vnoise(wp.xz*.12+vec2(tick*.35,tick*.2)), b=vnoise(wp.xz*.4-vec2(tick*.25,0.));
     col=mix(col*(.85+.2*a+.1*b),vec3(.16,.3,.48),.4*(1.-night));
+    col=mix(col,vec3(.55,.7,.9),fres*.7*(1.-night));
     col+=vec3(.12)*smoothstep(.75,.95,a*b+.3)*near*(1.-night);
   } else if(k==9 || k==10){
     col*=k==10 ? .95+.1*vnoise(wp.xz/6.)+(vnoise(wp.xz*2.5)-.5)*.15*near : .85+.3*vnoise(wp.xz/3.)+(vnoise(wp.xz*2.5)-.5)*.4*near;
@@ -251,6 +254,12 @@ export function build(items) {
       } else if (t.building || t['building:part']) {
         const mx = r.reduce((a, p) => a + p[0], 0) / r.length, my = r.reduce((a, p) => a + p[1], 0) / r.length;
         if (own.some(([c, d]) => Math.hypot(mx - c[0], my - c[1]) < d)) continue;
+        const tw = /(Спасская|Никольская|Троицкая|Боровицкая|Водовзводная) башня/.exec(t.name);
+        if (tw) {
+          const top = { Спасская: 71, Никольская: 70, Троицкая: 80, Боровицкая: 54, Водовзводная: 61 }[tw[1]];
+          const sh = new THREE.Shape(Array.from({ length: 10 }, (_, i) => new THREE.Vector2(Math.sin(i * Math.PI / 5) * (i % 2 ? 1 : 2.4), Math.cos(i * Math.PI / 5) * (i % 2 ? 1 : 2.4))));
+          houses.push(paint(new THREE.ExtrudeGeometry(sh, { depth: .6, bevelEnabled: false }).rotateY(.81).translate(mx, H(mx, my) + top, -my), '#d5121f', 13));
+        }
         if (t.name && (t.historic || /museum|attraction/.test(t.tourism) || t.amenity === 'place_of_worship'))
           signs.push({ x: r.reduce((a, p) => a + p[0], 0) / r.length, y: r.reduce((a, p) => a + p[1], 0) / r.length, h: (parseFloat(t.height) || 20) + 8, text: t.name, type: 'mon', far: 450 });
         if (t.hasparts) { solid(r); continue; }
@@ -287,7 +296,7 @@ export function build(items) {
     }
   });
   for (const f of items) if (f.pt) {
-    if (f.t.historic && !own.slice(1).some(([c, d]) => Math.hypot(f.pt[0] - c[0], f.pt[1] - c[1]) < d + 30)) statue(f.pt, f.t.name);
+    if (f.t.historic && !own.slice(1, 3).some(([c, d]) => Math.hypot(f.pt[0] - c[0], f.pt[1] - c[1]) < d + 30)) statue(f.pt, f.t.name);
     else if (f.t.highway === 'bus_stop') shelter(f.pt, f.t.name);
     else if (f.t.railway) {
       const [x, y] = f.pt;
@@ -446,10 +455,10 @@ export function build(items) {
 
 // достопримечательности по фотографиям, ставятся вместо контуров из карты
 const at = (lat, lon) => [(lon - 37.6175) * 111320 * Math.cos(55.752 * Math.PI / 180), (lat - 55.752) * 111320];
-const basil = at(55.75252, 37.62309), worker = at(55.82837, 37.64645), arch = at(55.82623, 37.63759), city = at(55.7495, 37.5395);
-const own = [[basil, 32], [worker, 25], [arch, 35]];
+const museum = at(55.75533, 37.61780), basil = at(55.75252, 37.62309), worker = at(55.82837, 37.64645), arch = at(55.82623, 37.63759), city = at(55.7495, 37.5395);
+const own = [[basil, 32], [worker, 25], [arch, 35], [museum, 58]];
 export { autumnU as autumn };
-export const places = [[basil, 100, 70, 25, -2.36], [arch, 110, 35, 14, 0], [worker, 105, 45, 42, .85], [city, 900, 260, 120, .9], [at(55.7101, 37.5423), 0, 90, 90, -.5]];
+export const places = [[basil, 100, 70, 25, -2.36], [museum, 140, 45, 28, .81], [arch, 110, 35, 14, 0], [worker, 105, 45, 42, .85], [city, 900, 260, 120, .9], [at(55.7101, 37.5423), 0, 90, 90, -.5]];
 export function landmarks() {
   const out = [];
   const put = (g, c, x, y, z, kind = 0, ry = 0) => out.push(paint((g.index ? g.toNonIndexed() : g).rotateY(ry).translate(x, z, -y), c, kind));
@@ -545,6 +554,26 @@ export function landmarks() {
     }
     limb(o, [-3.4, 0, 10.6], [3.4, 0, 10.6], 1.1, 1.1, gold);
     for (let q = -3.5; q <= 3.5; q += .7) limb(o, [q * .4, 0, 10.6], [q * 1.25, 0, 12.6 - Math.abs(q) * .2], .2, .45, gold);
+  }
+  { // Государственный исторический музей: u вдоль фасада, v к площади, h вверх
+    const [x, y] = museum, z = H(x, y), red = '#a3362f', white = '#e9e4dc', silver = '#b9c2c9', gold = '#e3b33a';
+    const add = (g, u, h, v, c, kind = 0) => put(g.translate(u, h, v), c, x, y, z, kind, .81);
+    const tent = (u, v, base, r, h) => { add(new THREE.ConeGeometry(r, h, 8), u, base + h / 2, v, silver, 11); add(cyl(.12, .12, 3, 6), u, base + h + 1, v, gold, 11); add(new THREE.OctahedronGeometry(.8), u, base + h + 2.8, v, gold, 11); };
+    const roof = (u, w, d, base) => add(cyl(.3, .707, 6, 4).rotateY(Math.PI / 4).scale(w, 1, d), u, base + 3, 0, silver, 11);
+    add(box(56, 20, 30), 0, 10, 0, red, 1); roof(0, 56, 30, 20);
+    for (const s of [-1, 1]) { add(box(18, 17, 38), s * 37, 8.5, 0, red, 1); roof(s * 37, 18, 38, 17); }
+    add(box(20, 28, 8), 0, 14, 15, red, 1);
+    const gable = new THREE.Shape([[-10, 0], [10, 0], [0, 11]].map(p => new THREE.Vector2(...p)));
+    add(new THREE.ExtrudeGeometry(gable, { depth: 2, bevelEnabled: false }), 0, 28, 17, red, 4);
+    for (const s of [-1, 1]) add(box(15, .7, 2.4).rotateZ(-s * .833), s * 5, 33.7, 18, white);
+    for (const s of [-1, 1]) {
+      add(box(9, 40, 9), s * 14, 20, 14, red, 1);
+      for (const h of [27, 34, 40]) add(box(10, .8, 10), s * 14, h, 14, white);
+      add(cyl(3.6, 4, 9, 8), s * 14, 44.5, 14, red, 4); tent(s * 14, 14, 49, 4, 13);
+      for (const [u, v, h] of [[27, 16, 27], [45, 18, 20]]) { add(cyl(3, 3, h, 8), s * u, h / 2, v, red, 4); add(cyl(3.4, 3.4, .8, 8), s * u, h, v, white); tent(s * u, v, h, 3.3, 8); }
+    }
+    for (let u = -44; u <= 44; u += 4) { add(new THREE.ConeGeometry(1.5, 2.6, 4), u, 18.4, Math.abs(u) > 28 ? 19.3 : 15.3, white); add(box(3.6, .7, .7), u, 7, Math.abs(u) > 28 ? 19.3 : 19.2, white); }
+    add(box(6, 6, .6), 0, 3, 19.2, '#8a6a20', 11);
   }
   const m = new THREE.Mesh(mergeGeometries(out), mat);
   m.castShadow = m.receiveShadow = true;
