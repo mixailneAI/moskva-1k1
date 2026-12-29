@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { facades } from './textures.js?v=097';
-import { H } from './terrain.js?v=097';
+import { facades } from './textures.js?v=098';
+import { H } from './terrain.js?v=098';
 
 const autumnU = { value: 0 };
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
@@ -296,7 +296,7 @@ export function build(items) {
     }
   });
   for (const f of items) if (f.pt) {
-    if (f.t.historic && !own.slice(1, 3).some(([c, d]) => Math.hypot(f.pt[0] - c[0], f.pt[1] - c[1]) < d + 30)) statue(f.pt, f.t.name);
+    if (f.t.historic && ![own[1], own[2], [cosmos, 40]].some(([c, d]) => Math.hypot(f.pt[0] - c[0], f.pt[1] - c[1]) < d + 30)) statue(f.pt, f.t.name);
     else if (f.t.highway === 'bus_stop') shelter(f.pt, f.t.name);
     else if (f.t.railway) {
       const [x, y] = f.pt;
@@ -455,8 +455,8 @@ export function build(items) {
 
 // достопримечательности по фотографиям, ставятся вместо контуров из карты
 const at = (lat, lon) => [(lon - 37.6175) * 111320 * Math.cos(55.752 * Math.PI / 180), (lat - 55.752) * 111320];
-const ostankino = at(55.81970, 37.61170), museum = at(55.75533, 37.61780), basil = at(55.75252, 37.62309), worker = at(55.82837, 37.64645), arch = at(55.82623, 37.63759), city = at(55.7495, 37.5395);
-const own = [[basil, 32], [worker, 25], [arch, 35], [museum, 58], [ostankino, 45]];
+const cosmos = at(55.82265, 37.63985), ostankino = at(55.81970, 37.61170), museum = at(55.75533, 37.61780), basil = at(55.75252, 37.62309), worker = at(55.82837, 37.64645), arch = at(55.82623, 37.63759), city = at(55.7495, 37.5395);
+const own = [[basil, 32], [worker, 25], [arch, 35], [museum, 58], [ostankino, 45], [cosmos, 40]];
 export { autumnU as autumn };
 export function landmarks() {
   const out = [];
@@ -580,6 +580,14 @@ export function landmarks() {
     put(cyl(11, 11, 14, 24), '#6f8296', x, y, z + 337, 3); put(cyl(12.5, 12.5, 1.5, 24), '#eee', x, y, z + 345);
     put(cyl(3.5, 5, 40, 10), c, x, y, z + 365);
     for (let i = 0; i < 8; i++) put(cyl(2 - i * .2, 2.2 - i * .2, 19.4, 8), i % 2 ? '#eee' : '#c8232c', x, y, z + 394.7 + i * 19.4);
+  }
+  { // «Покорителям космоса»: изогнутый титановый шлейф и ракета на вершине
+    const [x, y] = cosmos, z = H(x, y), o = [x, y, z], ti = '#d3d8e2';
+    put(box(44, 3, 30), '#7d6a62', x, y, z + 1.5); put(box(32, 4, 20), '#9a948a', x, y, z + 5);
+    const at_ = k => [k * k * 36 - 12, 0, 7 + k * 86], rad = k => 10 * (1 - k) ** 1.8 + 1.1;
+    for (let i = 0; i < 28; i++) limb(o, at_(i / 28), at_((i + 1) / 28), rad(i / 28), rad((i + 1) / 28), i % 2 ? ti : '#c2c8d4', .55);
+    limb(o, [24, 0, 93], [31, 0, 102.5], 1.9, 1.9, '#eef0f4'); limb(o, [31, 0, 102.5], [35.5, 0, 108.5], 1.9, .15, '#eef0f4');
+    for (const s of [-1, 1]) { limb(o, [23, s * 3.4, 90.5], [28, s * 1.2, 98], .2, 1, ti, .3); limb(o, [23 + s * 3, 0, 93 - s * 2.3], [27.5, 0, 97.5], .2, 1, ti, .3); }
   }
   const m = new THREE.Mesh(mergeGeometries(out), mat);
   m.castShadow = m.receiveShadow = true;

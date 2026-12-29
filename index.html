@@ -14,22 +14,30 @@ button{font:inherit;border-radius:14px;padding:11px 12px;transition:transform .1
 #map{position:fixed;right:12px;bottom:12px;width:116px;height:116px;border-radius:50%;border:2px solid #fff6;box-shadow:0 6px 20px #0006}
 nav{left:8px;right:8px;bottom:8px;z-index:5;padding:14px 12px;border-radius:22px;transform:translateY(110%);visibility:hidden;transition:transform .35s cubic-bezier(.2,.9,.3,1),visibility .35s}
 nav.open{transform:none;visibility:visible}
-.row{position:static;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-#places{position:static;display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:34vh;overflow-y:auto;margin-top:10px;touch-action:pan-y}#places button{white-space:normal;font-size:13px}
+.row{position:static;display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.tab{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;min-width:0}.tab b{font-size:20px}.tab span{font-size:12px}.tab small{font-size:10px;opacity:.65;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+button.on{background:linear-gradient(135deg,#b3263a,#7a1a2b);border-color:#ff8a9a}
+#sub{position:static}#sub.chips,#sub.list{display:grid;gap:8px;margin-bottom:10px;animation:up .25s}#sub.chips{grid-template-columns:repeat(3,1fr)}#sub.list{grid-template-columns:1fr 1fr;max-height:36vh;overflow-y:auto;touch-action:pan-y}#sub.list button{white-space:normal;font-size:13px}
+@keyframes up{from{opacity:0;transform:translateY(12px)}}@keyframes glow{50%{opacity:.45;filter:drop-shadow(0 0 8px #ff2d3f)}}
 #joy{width:110px;height:110px;border-radius:50%;border:2px solid #fff8;background:#0003;opacity:0;pointer-events:none;transition:opacity .2s}#joy.on{opacity:1}
 #knob{left:31px;top:31px;width:48px;height:48px;border-radius:50%;background:#fffc;position:absolute}
 #vig{inset:0;background:radial-gradient(ellipse,#0000 65%,#0004);pointer-events:none}
 #load{inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;background:linear-gradient(#2a0d10,#6e1f1f);transition:opacity .9s,visibility .9s}
 #load div{position:static}#load.done{opacity:0;visibility:hidden}#title{font-size:34px;font-weight:700;letter-spacing:4px}
 #track{width:min(70vw,320px);height:6px;background:#fff3;border-radius:3px;overflow:hidden}#load #bar{width:0;height:6px;background:#ffd23f;transition:width .4s}
+#load{background:linear-gradient(#0b1030,#3b1c46 45%,#b4474a 75%,#f0965a);justify-content:flex-end;gap:12px;padding-bottom:12vh;box-sizing:border-box;text-align:center}
+#load svg{display:block;margin-bottom:-14px}#star{animation:glow 1.6s infinite}#title{text-shadow:0 4px 18px #000a}#pct{font-size:13px;opacity:.8}#note{max-width:80vw;min-height:40px;font-size:13px;line-height:1.5}
 </style>
-<div id="load"><div id="title">МОСКВА 1:1</div><div id="track"><div id="bar"></div></div><div id="note">Строим город…</div></div>
+<div id="load"><svg viewBox="0 0 320 130" width="min(86vw,420px)">
+<path fill="#12060a" d="M0 130V100h20V70h6V55l8-30 8 30v15h6v30h22V92h8v8h14V60h-4l14-42 14 42h-4v40h20V84q-12-8-3-22l9-14 9 14q9 14-3 22v16h16V66l10-26 10 26v34h18V92h8v8h20V70h6V48l9-28 9 28v22h6v30h14v30z"/>
+<path id="star" fill="#ff2d3f" d="M42 9l3 8h8l-6 5 2 8-7-5-7 5 2-8-6-5h8z"/></svg>
+<div id="title">МОСКВА 1:1</div><div id="track"><div id="bar"></div></div><div id="pct">0%</div><div id="note">Строим город…</div></div>
 <div id="vig"></div><div id="hud" class="glass" hidden></div><div id="osm">© участники OpenStreetMap</div>
 <input id="q" placeholder="Адрес в Москве" enterkeyhint="search"><button id="menu">☰</button>
 <button id="Space">▲</button><button id="KeyC">▼</button><canvas id="map" width="150" height="150"></canvas>
 <div id="joy"><div id="knob"></div></div>
-<nav id="nav" class="glass"><div class="row"><button id="KeyF"></button><button id="KeyT"></button><button id="KeyR"></button><button id="KeyG"></button></div><div id="places"></div></nav>
+<nav id="nav" class="glass"><div id="sub"></div><div class="row"></div></nav>
 <script>addEventListener('error', e => { const d = document.createElement('div'); d.style.top = '45%'; d.textContent = 'Ошибка: ' + e.message + ' ' + (e.lineno || ''); document.body.append(d); document.getElementById('load').classList.add('done'); }, { once: true });
 setTimeout(() => document.getElementById('load').classList.add('done'), 40000);</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="./src/main.js?v=097"></script>
+<script type="module" src="./src/main.js?v=098"></script>

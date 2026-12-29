@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { H } from './terrain.js?v=097';
+import { H } from './terrain.js?v=098';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 function model(parts) {
   return mergeGeometries(parts.map(([g, color, x, y, z]) => {
@@ -34,7 +34,8 @@ export function traffic(scene) {
   groups.push({ ...make(train(14), 6, false, ['#d7262b']), type: 'tram' }, { ...make(train(22), 8, false, ['#c9433a']), type: 'rail' });
   return (dt, roads, p) => {
     for (const g of groups) {
-      const list = roads.filter(r => r.type === (g.type || (g.walk ? 'walk' : 'car')));
+      if (g.src !== roads) { g.src = roads; g.list = roads.filter(r => r.type === (g.type || (g.walk ? 'walk' : 'car'))); }
+      const list = g.list;
       g.m.visible = !!list.length;
       if (!list.length) continue;
       g.a.forEach((c, i) => {
