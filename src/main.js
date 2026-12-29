@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { loadTile, tileOf, toXY } from './data.js?v=095';
-import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, places, autumn } from './world.js?v=095';
-import { loadDem, H } from './terrain.js?v=095';
-import { signs } from './signs.js?v=095';
-import { traffic, weather, sound } from './life.js?v=095';
+import { loadTile, tileOf, toXY } from './data.js?v=097';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=097';
+import { loadDem, H } from './terrain.js?v=097';
+import places from './places.js?v=097';
+import { signs } from './signs.js?v=097';
+import { traffic, weather, sound } from './life.js?v=097';
 
 const $ = id => document.getElementById(id);
-$('osm').textContent = '© участники OpenStreetMap · 0.9.5';
+$('osm').textContent = '© участники OpenStreetMap · 0.9.7';
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
 const best = Math.min(devicePixelRatio, 2);
 let ratio = Math.min(best, 1.5), frames = 0, mark = 0, last = 0, loaded = false, glide = null, vf = 0, vs = 0;
@@ -107,6 +108,45 @@ setInterval(() => {
   }
   $('q').placeholder = street || 'Адрес в Москве';
 }, 500);
+for (const k of Object.keys(actions)) {
+  const fn = actions[k];
+  actions[k] = () => {
+    fn(); label();
+    if (k !== 'menu' && k !== 'KeyF') renderer.domElement.animate?.([{ filter: 'brightness(.4)' }, { filter: 'none' }], 700); // мягкая смена
+  };
+}
+function label() {
+  $('KeyF').textContent = ['🚶 Пешком', '🚗 Авто', '🕊 Полёт'][mode];
+  $('KeyT').textContent = ['☀️ День', '🌇 Закат', '🌙 Ночь'][time];
+  $('KeyR').textContent = ['⛅ Ясно', '🌧 Дождь', '❄️ Снег'][sky];
+  $('KeyG').textContent = autumn.value ? '🍂 Осень' : '🌿 Лето';
+}
+label();
+let factTimer;
+places.forEach((place, i) => {
+  const b = document.createElement('button'); b.textContent = place[5];
+  b.onclick = () => {
+    wake(); egg = i - 1; actions.KeyE(); $('nav').classList.remove('open');
+    note = place[5] + '. ' + place[6]; clearTimeout(factTimer); factTimer = setTimeout(() => note = '', 8000);
+  };
+  $('places').append(b);
+});
+// видимый джойстик под левым пальцем
+const joy = $('joy'), knob = $('knob'), view = renderer.domElement;
+let jid = null, jx = 0, jy = 0;
+view.addEventListener('pointerdown', e => {
+  $('nav').classList.remove('open');
+  if (jid !== null || e.pointerType !== 'touch' || e.clientX >= innerWidth / 2) return;
+  jid = e.pointerId; jx = e.clientX; jy = e.clientY;
+  joy.style.left = jx - 55 + 'px'; joy.style.top = jy - 55 + 'px'; joy.classList.add('on');
+});
+view.addEventListener('pointermove', e => {
+  if (e.pointerId !== jid) return;
+  const dx = e.clientX - jx, dy = e.clientY - jy, k = Math.min(1, 45 / (Math.hypot(dx, dy) || 1));
+  knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
+});
+const release = e => { if (e.pointerId !== jid) return; jid = null; joy.classList.remove('on'); knob.style.transform = ''; };
+view.addEventListener('pointerup', release); view.addEventListener('pointercancel', release);
 $('q').onchange = async e => {
   try {
     const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&bounded=1&viewbox=37.3,55.95,37.9,55.55&q=' + encodeURIComponent(e.target.value))).json();

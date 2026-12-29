@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { facades } from './textures.js?v=095';
-import { H } from './terrain.js?v=095';
+import { facades } from './textures.js?v=097';
+import { H } from './terrain.js?v=097';
 
 const autumnU = { value: 0 };
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
@@ -455,10 +455,9 @@ export function build(items) {
 
 // достопримечательности по фотографиям, ставятся вместо контуров из карты
 const at = (lat, lon) => [(lon - 37.6175) * 111320 * Math.cos(55.752 * Math.PI / 180), (lat - 55.752) * 111320];
-const museum = at(55.75533, 37.61780), basil = at(55.75252, 37.62309), worker = at(55.82837, 37.64645), arch = at(55.82623, 37.63759), city = at(55.7495, 37.5395);
-const own = [[basil, 32], [worker, 25], [arch, 35], [museum, 58]];
+const ostankino = at(55.81970, 37.61170), museum = at(55.75533, 37.61780), basil = at(55.75252, 37.62309), worker = at(55.82837, 37.64645), arch = at(55.82623, 37.63759), city = at(55.7495, 37.5395);
+const own = [[basil, 32], [worker, 25], [arch, 35], [museum, 58], [ostankino, 45]];
 export { autumnU as autumn };
-export const places = [[basil, 100, 70, 25, -2.36], [museum, 140, 45, 28, .81], [arch, 110, 35, 14, 0], [worker, 105, 45, 42, .85], [city, 900, 260, 120, .9], [at(55.7101, 37.5423), 0, 90, 90, -.5]];
 export function landmarks() {
   const out = [];
   const put = (g, c, x, y, z, kind = 0, ry = 0) => out.push(paint((g.index ? g.toNonIndexed() : g).rotateY(ry).translate(x, z, -y), c, kind));
@@ -574,6 +573,13 @@ export function landmarks() {
     }
     for (let u = -44; u <= 44; u += 4) { add(new THREE.ConeGeometry(1.5, 2.6, 4), u, 18.4, Math.abs(u) > 28 ? 19.3 : 15.3, white); add(box(3.6, .7, .7), u, 7, Math.abs(u) > 28 ? 19.3 : 19.2, white); }
     add(box(6, 6, .6), 0, 3, 19.2, '#8a6a20', 11);
+  }
+  { // Останкинская башня
+    const [x, y] = ostankino, z = H(x, y), c = '#cfccc4';
+    put(cyl(9, 30, 60, 12), c, x, y, z + 30); put(cyl(5.5, 9, 270, 16), c, x, y, z + 195);
+    put(cyl(11, 11, 14, 24), '#6f8296', x, y, z + 337, 3); put(cyl(12.5, 12.5, 1.5, 24), '#eee', x, y, z + 345);
+    put(cyl(3.5, 5, 40, 10), c, x, y, z + 365);
+    for (let i = 0; i < 8; i++) put(cyl(2 - i * .2, 2.2 - i * .2, 19.4, 8), i % 2 ? '#eee' : '#c8232c', x, y, z + 394.7 + i * 19.4);
   }
   const m = new THREE.Mesh(mergeGeometries(out), mat);
   m.castShadow = m.receiveShadow = true;
