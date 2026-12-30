@@ -1,15 +1,17 @@
 import * as THREE from 'three';
-import { loadTile, tileOf, toXY } from './data.js?v=099';
-import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=099';
-import { loadDem, H } from './terrain.js?v=099';
-import places from './places.js?v=099';
-import { menu } from './ui.js?v=099';
-import { signs } from './signs.js?v=099';
-import { traffic, weather, sound } from './life.js?v=099';
+import { loadTile, tileOf, toXY } from './data.js?v=0910';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=0910';
+import { loadDem, H } from './terrain.js?v=0910';
+import places from './places.js?v=0910';
+import { menu } from './ui.js?v=0910';
+import { signs } from './signs.js?v=0910';
+import { traffic, weather, sound } from './life.js?v=0910';
 
 const $ = id => document.getElementById(id);
-$('osm').textContent = '© участники OpenStreetMap · 0.9.9';
-const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+addEventListener('contextmenu', e => e.preventDefault());
+let shadowKey = '';
+$('osm').textContent = '© участники OpenStreetMap · 0.9.10';
+const renderer = new THREE.WebGLRenderer({ antialias: true });
 const phone = matchMedia('(pointer: coarse)').matches, best = Math.min(devicePixelRatio, phone ? 1.6 : 2);
 let roads = [];
 let ratio = Math.min(best, 1.5), frames = 0, mark = 0, last = 0, loaded = false, glide = null, vf = 0, vs = 0;
@@ -163,9 +165,9 @@ const tiles = new Map(), seen = new Set(), loading = new Set();
 let status = '';
 function load(key, i, j) {
   loading.add(key);
-  loadTile(key).then(all => {
+  loadTile(key).then(async all => {
     const items = all.filter(f => !seen.has(f.id)); items.forEach(f => seen.add(f.id));
-    const g = build(items); scene.add(g); tiles.set(key, { i, j, g, ids: items.map(f => f.id) }); roads = [...tiles.values()].flatMap(t => t.g.userData.roads); status = '';
+    const g = await build(items); scene.add(g); tiles.set(key, { i, j, g, ids: items.map(f => f.id) }); roads = [...tiles.values()].flatMap(t => t.g.userData.roads); status = '';
   }).catch(e => status = 'Квартал не загрузился, повторяю (' + e.message + ')').finally(() => loading.delete(key));
 }
 const around = [];
@@ -204,18 +206,25 @@ renderer.setAnimationLoop(() => {
   }
   if (mode === 2 || !blocked(p.x + dx, -p.z)) p.x += dx;
   if (mode === 2 || !blocked(p.x, -(p.z + dz))) p.z += dz;
-  tick.value = clock.elapsedTime; cam.rotation.set(pitch, yaw, 0); dome.position.copy(p); sun.position.set(p.x + 280, H(p.x, -p.z) + 240, p.z + 150); sun.target.position.set(p.x, H(p.x, -p.z), p.z); const gh = mode === 2 ? H(p.x, -p.z) : floor(p.x, -p.z);
+  tick.value = clock.elapsedTime; cam.rotation.set(pitch, yaw, 0); dome.position.copy(p); 
+  const sx = Math.round(p.x / 80) * 80, sz = Math.round(p.z / 80) * 80, sk = sx + ',' + sz + ',' + time + ',' + tiles.size;
+  if (sk !== shadowKey) {
+    shadowKey = sk; const sy = H(sx, -sz);
+    sun.position.set(sx + 280, sy + 240, sz + 150); sun.target.position.set(sx, sy, sz); renderer.shadowMap.needsUpdate = true;
+  } const gh = mode === 2 ? H(p.x, -p.z) : floor(p.x, -p.z);
   p.y = mode === 2 ? Math.max(gh + 3, p.y) : gh + (mode ? 1.5 : 1.7);
+  const near = mode === 2 ? Math.max(1, Math.min(6, (p.y - gh) / 25)) : .5;
+  if (Math.abs(cam.near - near) > near * .2) { cam.near = near; cam.updateProjectionMatrix(); }
   move(dt, roads, p); fall(dt, sky, p);
   audio?.set(speed, mode === 1, sky === 1);
   if (audio && Math.hypot(p.x, p.z) < 600 && clock.elapsedTime > nextChime) { audio.chime(); nextChime = clock.elapsedTime + 60; }
   const text = note, hud = $('hud');
   hud.hidden = !text; if (hud.textContent !== text) hud.textContent = text;
-  if (++frames % (phone ? 8 : 3) === 0 || !loaded) renderer.shadowMap.needsUpdate = true;
+  frames++; if (!loaded) renderer.shadowMap.needsUpdate = true;
   if (!loaded) loader();
   const now = clock.elapsedTime;
-  if (loaded && now - mark > 3) { // под слабый телефон снижаем разрешение
-    const fps = (frames - last) / (now - mark), next = fps < 28 ? Math.max(1, ratio - .25) : fps > 52 ? Math.min(best, ratio + .25) : ratio;
+  if (loaded && now - mark > 6) { // под слабый телефон снижаем разрешение
+    const fps = (frames - last) / (now - mark), next = fps < 28 ? Math.max(1, ratio - .25) : ratio;
     if (next !== ratio) { renderer.setPixelRatio(ratio = next); resize(); }
     mark = now; last = frames;
   }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { facades } from './textures.js?v=099';
-import { H } from './terrain.js?v=099';
+import { facades } from './textures.js?v=0910';
+import { H } from './terrain.js?v=0910';
 
 const autumnU = { value: 0 };
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
@@ -18,6 +18,7 @@ float glow=0.;
   int k=int(vk+.5);
   vec3 col=diffuseColor.rgb;
   float px=length(fwidth(wp))+.001;
+  vec3 ddx=dFdx(wp), ddy=dFdy(wp);
   float near=1.-smoothstep(.15,.9,px);
   if(abs(wn.y)<.3){
     float along=dot(wp.xz,vec2(-wn.z,wn.x));
@@ -32,9 +33,10 @@ float glow=0.;
       int st=k==5?3:k==12?4:k-1;
       vec2 size=st==0?vec2(2.8,3.4):st==2?vec2(1.8,3.6):vec2(3.,2.8);
       vec4 o=st==0?vec4(.26,.74,.18,.82):st==1?vec4(.14,.86,.26,.78):st==2?vec4(.03,.97,.04,.96):st==3?vec4(.24,.76,.28,.76):vec4(.18,.82,.24,.8);
-      vec2 uv=vec2(along,wp.y)/size/4., dx=dFdx(uv), dy=dFdy(uv), f=fract(uv*4.);
+      vec2 uv=vec2(along,wp.y)/size/4., f=fract(uv*4.), side=vec2(-wn.z,wn.x), dx=vec2(dot(ddx.xz,side),ddx.y)/size/4., dy=vec2(dot(ddy.xz,side),ddy.y)/size/4.;
       vec3 tx=(st==0?textureGrad(t0,uv,dx,dy):st==1?textureGrad(t1,uv,dx,dy):st==2?textureGrad(t2,uv,dx,dy):st==3?textureGrad(t3,uv,dx,dy):textureGrad(t4,uv,dx,dy)).rgb;
       float win=step(o.x,f.x)*step(f.x,o.y)*step(o.z,f.y)*step(f.y,o.w);
+      win=mix(win,(o.y-o.x)*(o.w-o.z),clamp(max(length(dx),length(dy))*16.-.6,0.,1.));
       col=mix(col*tx*1.5,tx,win);
       if(st==2){
         col=mix(vec3(.03,.08,.18),vec3(.28,.48,.74),clamp(vnoise(vec2(along*.03,wp.y*.012))*1.4-.2,0.,1.));
@@ -179,7 +181,7 @@ export function ground() {
   const green = new THREE.Color('#4d7337'), grey = new THREE.Color('#77736a');
   let last = '';
   m.userData.update = (x, y, parks) => {
-    const cx = Math.round(x / step / 6) * step * 6, cy = Math.round(y / step / 6) * step * 6, key = cx + ',' + cy + ',' + parks.length + ',' + wet.size;
+    const cx = Math.round(x / step / 12) * step * 12, cy = Math.round(y / step / 12) * step * 12, key = cx + ',' + cy + ',' + parks.length + ',' + wet.size;
     if (key === last) return; last = key;
     const near = parks.filter(p => p.x1 > cx - 2000 && p.x0 < cx + 2000 && p.y1 > cy - 2000 && p.y0 < cy + 2000);
     for (let i = 0; i < pos.count; i++) {
@@ -224,11 +226,12 @@ function hip(r, z, color) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2));
   return paint(g, color, 1);
 }
-export function build(items) {
+export async function build(items) {
   const group = new THREE.Group(), parks = group.userData.parks = [], roads = group.userData.roads = [], houses = [], flat = [], trees = [], rings = [], signs = group.userData.signs = [];
   for (const f of items) if (f.t.natural === 'water') for (const r of f.outer) flood(r, f.inner);
   const solidFirst = f => f.t.building || f.t['building:part'] ? 0 : 1;
-  [...items].sort((a, b) => solidFirst(a) - solidFirst(b)).forEach((f, n) => {
+  const sorted = [...items].sort((a, b) => solidFirst(a) - solidFirst(b));
+  const one = (f, n) => {
     const t = f.t, seed = Math.abs(Math.round((f.outer[0]?.[0]?.[0] || n) * 7));
     if (t.tunnel || +t.layer < 0 || t.location === 'underground') return;
     if (t.barrier === 'city_wall' && f.line) return void wall(f.line);
@@ -308,7 +311,7 @@ export function build(items) {
         if (tall && !t['building:colour']) color.set('#4a79b5');
         const kind = tall ? 3 : small ? 0 : series || (mt === 'brick' ? 4 : mt === 'glass' ? 3 : holy ? (color.r > color.g * 1.8 ? (area > 150 ? 1 : 4) : (t['building:part'] && !shaped && area > 120 && h - min > 7 ? 1 : 0)) : glass ? 3 : h >= 25 ? 2 : 1);
         const from = houses.length, base = Math.min(...r.map(p => H(...p)));
-        houses.push(slab(r, f.inner, min || -6, h - rh, color, kind, t['roof:colour'] || (holy ? (color.r > color.g * 1.8 && area > 150 ? '#9aa3a8' : null) : roofs[seed % roofs.length])));
+        houses.push(slab(r, f.inner, min || -6, h - rh + (seed % 9) * .04, color, kind, t['roof:colour'] || (holy ? (color.r > color.g * 1.8 && area > 150 ? '#9aa3a8' : null) : roofs[seed % roofs.length])));
         if (shaped) houses.push(roof(r, t['roof:shape'], h - rh, rh, tone(t['roof:colour'] || '#' + color.getHexString())));
         if (kind === 1 && !shaped && !t['building:part'] && h < 22 && r.length <= 8 && area < 3000 && !f.inner.length) {
           const g = hip(r, h, t['roof:colour'] ? tone(t['roof:colour']) : roofs[seed % roofs.length]);
@@ -319,7 +322,11 @@ export function build(items) {
         if (min < 2) solid(r);
       }
     }
-  });
+  };
+  for (let n = 0, t0 = performance.now(); n < sorted.length; n++) {
+    one(sorted[n], n);
+    if (performance.now() - t0 > 7) { await new Promise(r => setTimeout(r)); t0 = performance.now(); }
+  }
   for (const f of items) if (f.pt) {
     if (f.t.historic && ![own[1], own[2], [cosmos, 40]].some(([c, d]) => Math.hypot(f.pt[0] - c[0], f.pt[1] - c[1]) < d + 30)) statue(f.pt, f.t.name);
     else if (f.t.highway === 'bus_stop') shelter(f.pt, f.t.name);

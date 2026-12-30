@@ -27,6 +27,7 @@ button.on{background:linear-gradient(135deg,#b3263a,#7a1a2b);border-color:#ff8a9
 #track{width:min(70vw,320px);height:6px;background:#fff3;border-radius:3px;overflow:hidden}#load #bar{width:0;height:6px;background:#ffd23f;transition:width .4s}
 #load{background:linear-gradient(#0b1030,#3b1c46 45%,#b4474a 75%,#f0965a);justify-content:flex-end;gap:12px;padding-bottom:12vh;box-sizing:border-box;text-align:center}
 #load svg{display:block;margin-bottom:-14px}#star{animation:glow 1.6s infinite}#title{text-shadow:0 4px 18px #000a}#pct{font-size:13px;opacity:.8}#note{max-width:80vw;min-height:40px;font-size:13px;line-height:1.5}
+*{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 </style>
 <div id="load"><svg viewBox="0 0 320 130" width="min(86vw,420px)">
 <path fill="#12060a" d="M0 130V100h20V70h6V55l8-30 8 30v15h6v30h22V92h8v8h14V60h-4l14-42 14 42h-4v40h20V84q-12-8-3-22l9-14 9 14q9 14-3 22v16h16V66l10-26 10 26v34h18V92h8v8h20V70h6V48l9-28 9 28v22h6v30h14v30z"/>
@@ -40,4 +41,4 @@ button.on{background:linear-gradient(135deg,#b3263a,#7a1a2b);border-color:#ff8a9
 <script>addEventListener('error', e => { const d = document.createElement('div'); d.style.top = '45%'; d.textContent = 'Ошибка: ' + e.message + ' ' + (e.lineno || ''); document.body.append(d); document.getElementById('load').classList.add('done'); }, { once: true });
 setTimeout(() => document.getElementById('load').classList.add('done'), 40000);</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="./src/main.js?v=099"></script>
+<script type="module" src="./src/main.js?v=0910"></script>
