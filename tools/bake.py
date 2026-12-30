@@ -116,7 +116,7 @@ def relief():
                 wet.update((i, j) for i in range(max(0, math.ceil((a - x0) / 50)), min(nx, int((b - x0) / 50) + 1)))
     for i, j in wet:
         if {(i - 1, j), (i + 1, j), (i, j - 1), (i, j + 1)} <= wet:
-            h[j][i] -= 5
+            pass
     with open('tiles/dem.bin', 'wb') as out:
         array.array('h', [round(v * 10) for row in h for v in row]).tofile(out)
     with open('tiles/dem.json', 'w') as out:

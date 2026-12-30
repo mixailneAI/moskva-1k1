@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { facades } from './textures.js?v=098';
-import { H } from './terrain.js?v=098';
+import { facades } from './textures.js?v=099';
+import { H } from './terrain.js?v=099';
 
 const autumnU = { value: 0 };
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
@@ -140,7 +140,21 @@ const dense = line => line.slice(1).reduce((o, b, i) => {
   for (let k = 1; k <= n; k++) o.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
   return o;
 }, [line[0]]);
-const level = (x, y) => Math.min(...[-50, 0, 50].flatMap(a => [-50, 0, 50].map(b => H(x + a, y + b)))) + .6;
+const level = (x, y) => Math.min(...[-60, 0, 60].flatMap(a => [-60, 0, 60].map(b => H(x + a, y + b)))) - .1;
+// клетки 15 м, занятые водой
+const wet = new Set();
+const isWet = (x, y) => wet.has(Math.round(x / 15) + ',' + Math.round(y / 15));
+function flood(outer, inner) {
+  const rows = new Map();
+  for (const r of [outer, ...inner]) r.forEach((a, i) => {
+    const b = r[(i + 1) % r.length], lo = Math.min(a[1], b[1]), hi = Math.max(a[1], b[1]);
+    for (let j = Math.ceil(lo / 15); j * 15 < hi; j++) {
+      if (!rows.has(j)) rows.set(j, []);
+      rows.get(j).push(a[0] + (b[0] - a[0]) * (j * 15 - a[1]) / (b[1] - a[1]));
+    }
+  });
+  rows.forEach((xs, j) => { xs.sort((p, q) => p - q); for (let k = 0; k + 1 < xs.length; k += 2) for (let i = Math.ceil(xs[k] / 15); i * 15 <= xs[k + 1]; i++) wet.add(i + ',' + j); });
+}
 function ribbon(line, w, y, color, kind, zf = H) {
   line = dense(line);
   const p = [];
@@ -165,12 +179,12 @@ export function ground() {
   const green = new THREE.Color('#4d7337'), grey = new THREE.Color('#77736a');
   let last = '';
   m.userData.update = (x, y, parks) => {
-    const cx = Math.round(x / step / 6) * step * 6, cy = Math.round(y / step / 6) * step * 6, key = cx + ',' + cy + ',' + parks.length;
+    const cx = Math.round(x / step / 6) * step * 6, cy = Math.round(y / step / 6) * step * 6, key = cx + ',' + cy + ',' + parks.length + ',' + wet.size;
     if (key === last) return; last = key;
     const near = parks.filter(p => p.x1 > cx - 2000 && p.x0 < cx + 2000 && p.y1 > cy - 2000 && p.y0 < cy + 2000);
     for (let i = 0; i < pos.count; i++) {
       const px = base[i * 3] + cx, py = cy - base[i * 3 + 2];
-      pos.setXYZ(i, px, H(px, py) - .35, -py);
+      pos.setXYZ(i, px, isWet(px, py) ? level(px, py) - 3 : H(px, py) - .6, -py);
       const c = near.some(p => px > p.x0 && px < p.x1 && py > p.y0 && py < p.y1 && inside([px, py], p.r)) ? green : grey;
       col.setXYZ(i, c.r, c.g, c.b);
     }
@@ -212,13 +226,23 @@ function hip(r, z, color) {
 }
 export function build(items) {
   const group = new THREE.Group(), parks = group.userData.parks = [], roads = group.userData.roads = [], houses = [], flat = [], trees = [], rings = [], signs = group.userData.signs = [];
-  items.forEach((f, n) => {
+  for (const f of items) if (f.t.natural === 'water') for (const r of f.outer) flood(r, f.inner);
+  const solidFirst = f => f.t.building || f.t['building:part'] ? 0 : 1;
+  [...items].sort((a, b) => solidFirst(a) - solidFirst(b)).forEach((f, n) => {
     const t = f.t, seed = Math.abs(Math.round((f.outer[0]?.[0]?.[0] || n) * 7));
     if (t.tunnel || +t.layer < 0 || t.location === 'underground') return;
     if (t.barrier === 'city_wall' && f.line) return void wall(f.line);
     const track = /^(tram|rail|light_rail)$/.test(t.railway) && (t.railway === 'tram' ? 'tram' : 'rail');
-    if (f.line && t.bridge && t.bridge !== 'no' && (t.highway || track)) return void bridge(f.line, t, track);
-    if (f.line && track) { rails(f.line, track); return void roads.push({ line: f.line, type: track }); }
+    if (f.line && t.bridge && t.bridge !== 'no' && (t.highway || track) && dense(f.line).some(p => isWet(...p))) return void bridge(f.line, t, track);
+    if (f.line && track) {
+      let run = [];
+      for (const p of [...dense(f.line), null]) {
+        if (p && !blocked(...p)) { run.push(p); continue; }
+        if (run.length > 1) { rails(run, track); roads.push({ line: run, type: track }); }
+        run = [];
+      }
+      return;
+    }
     if (t.highway && f.line && t.area !== 'yes') {
       if (/primary|secondary|tertiary|residential/.test(t.highway)) lamps(f.line, /primary|secondary/.test(t.highway) ? 8.5 : 5);
       const big = /primary|secondary|trunk/.test(t.highway), walk = /foot|path|steps|pedestrian/.test(t.highway);
@@ -253,6 +277,7 @@ export function build(items) {
           }
       } else if (t.building || t['building:part']) {
         const mx = r.reduce((a, p) => a + p[0], 0) / r.length, my = r.reduce((a, p) => a + p[1], 0) / r.length;
+        if (isWet(mx, my)) continue;
         if (own.some(([c, d]) => Math.hypot(mx - c[0], my - c[1]) < d)) continue;
         const tw = /(Спасская|Никольская|Троицкая|Боровицкая|Водовзводная) башня/.exec(t.name);
         if (tw) {
@@ -269,7 +294,7 @@ export function build(items) {
         const area = Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
         const small = !t.height && !lv && !t['building:part'] && (area < 70 || /kiosk|garage|shed|roof|service|gazebo|toilets/.test(t.building));
         const h = small ? 3.2 : parseFloat(t.height) || (series && lv ? lv * 2.8 + 1 : (lv || 3 + seed % 3) * 3.2);
-        const min = parseFloat(t.min_height) || (parseFloat(t['building:min_level']) || 0) * 3.2;
+        const lifted = parseFloat(t.min_height) || (parseFloat(t['building:min_level']) || 0) * 3.2, min = lifted < 25 ? 0 : lifted;
         const shaped = /onion|dome|pyramidal|cone/.test(t['roof:shape']);
         const rh = shaped ? Math.min(parseFloat(t['roof:height']) || (h - min) * .5, h - min) : 0;
         const color = tone(t['building:colour'] || (series === 12 ? '#d6c4a4' : series === 5 ? ['#d5cfc0', '#cfb27c', '#c7c4bb'][seed % 3] : walls[seed % walls.length]), t['building:colour'] ? 1 : .65);
@@ -283,7 +308,7 @@ export function build(items) {
         if (tall && !t['building:colour']) color.set('#4a79b5');
         const kind = tall ? 3 : small ? 0 : series || (mt === 'brick' ? 4 : mt === 'glass' ? 3 : holy ? (color.r > color.g * 1.8 ? (area > 150 ? 1 : 4) : (t['building:part'] && !shaped && area > 120 && h - min > 7 ? 1 : 0)) : glass ? 3 : h >= 25 ? 2 : 1);
         const from = houses.length, base = Math.min(...r.map(p => H(...p)));
-        houses.push(slab(r, f.inner, min, h - rh, color, kind, t['roof:colour'] || (holy ? (color.r > color.g * 1.8 && area > 150 ? '#9aa3a8' : null) : roofs[seed % roofs.length])));
+        houses.push(slab(r, f.inner, min || -6, h - rh, color, kind, t['roof:colour'] || (holy ? (color.r > color.g * 1.8 && area > 150 ? '#9aa3a8' : null) : roofs[seed % roofs.length])));
         if (shaped) houses.push(roof(r, t['roof:shape'], h - rh, rh, tone(t['roof:colour'] || '#' + color.getHexString())));
         if (kind === 1 && !shaped && !t['building:part'] && h < 22 && r.length <= 8 && area < 3000 && !f.inner.length) {
           const g = hip(r, h, t['roof:colour'] ? tone(t['roof:colour']) : roofs[seed % roofs.length]);
@@ -414,7 +439,7 @@ export function build(items) {
       for (let k = 1; k <= n; k++) pts.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
     });
     const s = [0]; pts.slice(1).forEach((p, i) => s.push(s[i] + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1])));
-    const L = s.at(-1), end = p => H(...p) + (water.some(r => inside(p, r)) ? 8 : 0), za = end(pts[0]), zb = end(pts.at(-1));
+    const L = s.at(-1), end = p => H(...p) + (isWet(...p) ? 8 : 0), za = end(pts[0]), zb = end(pts.at(-1));
     const z = pts.map((p, i) => za + (zb - za) * s[i] / (L || 1) + Math.min(6, Math.min(s[i], L - s[i]) * .1));
     const zf = (x, y) => { let best = 1e9, out = z[0]; pts.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < best) { best = d; out = z[i]; } }); return out; };
     const walk = /foot|path|steps|pedestrian|cycle/.test(t.highway), big = /motorway|trunk|primary|secondary/.test(t.highway);
@@ -439,13 +464,14 @@ export function build(items) {
   }
   // стена с зубцами
   function wall(line) {
+    line = dense(line);
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, nx = -uy * 2, ny = ux * 2;
-      const r = [[a[0] + nx, a[1] + ny], [a[0] - nx, a[1] - ny], [b[0] - nx, b[1] - ny], [b[0] + nx, b[1] + ny]];
+      const ex = ux * 1.5, ey = uy * 1.5, r = [[a[0] - ex + nx, a[1] - ey + ny], [a[0] - ex - nx, a[1] - ey - ny], [b[0] + ex - nx, b[1] + ey - ny], [b[0] + ex + nx, b[1] + ey + ny]];
       solid(r);
       const base = H((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-      houses.push(lift(slab(r, [], 0, 12, '#9b3b2e', 4), base));
+      houses.push(lift(slab(r, [], -8, 12, '#9b3b2e', 4), base));
       for (let d = 1.5; d < l; d += 3)
         for (const side of [-.75, .75])
           houses.push(lift(paint(new THREE.BoxGeometry(1.6, 2, .6).toNonIndexed().rotateY(Math.atan2(uy, ux)).translate(a[0] + ux * d + nx * side, 13, -(a[1] + uy * d + ny * side)), '#9b3b2e', 4), base));
@@ -455,8 +481,8 @@ export function build(items) {
 
 // достопримечательности по фотографиям, ставятся вместо контуров из карты
 const at = (lat, lon) => [(lon - 37.6175) * 111320 * Math.cos(55.752 * Math.PI / 180), (lat - 55.752) * 111320];
-const cosmos = at(55.82265, 37.63985), ostankino = at(55.81970, 37.61170), museum = at(55.75533, 37.61780), basil = at(55.75252, 37.62309), worker = at(55.82837, 37.64645), arch = at(55.82623, 37.63759), city = at(55.7495, 37.5395);
-const own = [[basil, 32], [worker, 25], [arch, 35], [museum, 58], [ostankino, 45], [cosmos, 40]];
+const tomb = at(55.75376, 37.61984), cosmos = at(55.82265, 37.63985), ostankino = at(55.81970, 37.61170), museum = at(55.75533, 37.61780), basil = at(55.75252, 37.62309), worker = at(55.82837, 37.64645), arch = at(55.82623, 37.63759), city = at(55.7495, 37.5395);
+const own = [[basil, 32], [worker, 25], [arch, 35], [museum, 58], [ostankino, 45], [cosmos, 40], [tomb, 24]];
 export { autumnU as autumn };
 export function landmarks() {
   const out = [];
@@ -483,7 +509,7 @@ export function landmarks() {
   };
   {
     const [x, y] = basil, z = H(x, y);
-    put(cyl(17, 18, 8, 8), '#a8392b', x, y, z + 4, 1); put(cyl(12, 18, 2.5, 8), '#2f7d62', x, y, z + 9.2);
+    put(cyl(17, 18, 8, 8), '#a8392b', x, y, z + 4, 4); put(cyl(12, 18, 2.5, 8), '#2f7d62', x, y, z + 9.2);
     tower(x, y, z + 8, 6.5, 24); put(cyl(.8, 5.8, 20, 8), '#a8392b', x, y, z + 43, 4);
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; put(box(.3, 20.5, .3).rotateX(-.245).translate(0, 0, 3.3), '#2f7d62', x, y, z + 43, 0, a); }
     dome(x, y, z + 53, 2.2, 5, '#e8b93a', '#c99622', 0);
@@ -589,6 +615,13 @@ export function landmarks() {
     limb(o, [24, 0, 93], [31, 0, 102.5], 1.9, 1.9, '#eef0f4'); limb(o, [31, 0, 102.5], [35.5, 0, 108.5], 1.9, .15, '#eef0f4');
     for (const s of [-1, 1]) { limb(o, [23, s * 3.4, 90.5], [28, s * 1.2, 98], .2, 1, ti, .3); limb(o, [23 + s * 3, 0, 93 - s * 2.3], [27.5, 0, 97.5], .2, 1, ti, .3); }
   }
+  { // Мавзолей: гранитные ступени
+    const [x, y] = tomb, z = H(x, y);
+    for (const [s, h, up, c] of [[24, 3, 1.5, '#6b231f'], [19, 2.6, 4.3, '#6b231f'], [15, .8, 6, '#1d1b1b'], [13, 1.8, 7.3, '#6b231f'], [9, 2.4, 9.4, '#1d1b1b'], [11, 1, 11.1, '#6b231f']]) put(box(s, h, s), c, x, y, z + up, 0, .81);
+    put(box(4, 3, .4), '#1d1b1b', x + 9, y + 8, z + 1.5, 0, 2.38);
+  }
+  for (const [[x, y], r] of [[basil, 19], [museum, 38], [arch, 25], [worker, 18], [ostankino, 30], [cosmos, 22], [tomb, 13]])
+    put(cyl(r, r + 1, 12, 24), '#77716a', x, y, H(x, y) - 5.95);
   const m = new THREE.Mesh(mergeGeometries(out), mat);
   m.castShadow = m.receiveShadow = true;
   return m;

@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { loadTile, tileOf, toXY } from './data.js?v=098';
-import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=098';
-import { loadDem, H } from './terrain.js?v=098';
-import places from './places.js?v=098';
-import { menu } from './ui.js?v=098';
-import { signs } from './signs.js?v=098';
-import { traffic, weather, sound } from './life.js?v=098';
+import { loadTile, tileOf, toXY } from './data.js?v=099';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=099';
+import { loadDem, H } from './terrain.js?v=099';
+import places from './places.js?v=099';
+import { menu } from './ui.js?v=099';
+import { signs } from './signs.js?v=099';
+import { traffic, weather, sound } from './life.js?v=099';
 
 const $ = id => document.getElementById(id);
-$('osm').textContent = '© участники OpenStreetMap · 0.9.8';
+$('osm').textContent = '© участники OpenStreetMap · 0.9.9';
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
 const phone = matchMedia('(pointer: coarse)').matches, best = Math.min(devicePixelRatio, phone ? 1.6 : 2);
 let roads = [];
