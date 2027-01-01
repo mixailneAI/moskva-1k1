@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { facades } from './textures.js?v=1102';
-import { H } from './terrain.js?v=1102';
+import { facades } from './textures.js?v=1103';
+import { H } from './terrain.js?v=1103';
 
 const autumnU = { value: 0 };
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
@@ -540,8 +540,8 @@ export async function build(items) {
 
 // достопримечательности по фотографиям, ставятся вместо контуров из карты
 const at = (lat, lon) => [(lon - 37.6175) * 111320 * Math.cos(55.752 * Math.PI / 180), (lat - 55.752) * 111320];
-const tomb = at(55.75376, 37.61984), cosmos = at(55.82265, 37.63985), ostankino = at(55.81970, 37.61170), museum = at(55.75533, 37.61780), basil = at(55.75252, 37.62309), worker = at(55.82837, 37.64645), arch = at(55.82623, 37.63759), city = at(55.7495, 37.5395);
-const own = [[basil, 32], [worker, 25], [arch, 35], [museum, 58], [ostankino, 45], [cosmos, 40], [tomb, 24]];
+const tomb = at(55.75376, 37.61984), cosmos = at(55.82265, 37.63985), ostankino = at(55.81970, 37.61170), museum = at(55.75533, 37.61780), basil = at(55.75252, 37.62309), worker = at(55.82837, 37.64645), arch = at(55.82623, 37.63759), gum = at(55.75470, 37.62140), bolshoi = at(55.76010, 37.61860), city = at(55.7495, 37.5395);
+const own = [[basil, 32], [worker, 25], [arch, 35], [museum, 58], [ostankino, 45], [cosmos, 40], [gum, 55], [bolshoi, 48], [tomb, 24]];
 export { autumnU as autumn };
 export function landmarks() {
   const out = [];
@@ -576,6 +576,33 @@ export function landmarks() {
       .forEach(([a, b, c1, c2, st, h]) => { tower(x + a, y + b, z + 6, 4, h); dome(x + a, y + b, z + h + 7, 4.6, 9, c1, c2, st); });
     [[-9, 9], [9, 9], [-9, -9], [9, -9]].forEach(([a, b], i) => { tower(x + a, y + b, z + 6, 2.5, 13); dome(x + a, y + b, z + 20, 3, 5.5, i & 1 ? '#2f7d4f' : '#b5452f', '#dcc77a', i & 1); });
     tower(x + 19, y - 9, z, 3.5, 20); put(new THREE.ConeGeometry(3.6, 14, 8), '#2b5a48', x + 19, y - 9, z + 29);
+  }
+  { // ГУМ: длинные торговые ряды, стеклянные кровли и краснокирпичные фасады
+    const [x, y] = gum, z = H(x, y), brick = '#d0a68c', cream = '#eee9dc';
+    put(box(90, 17, 22), brick, x, y, z + 8.5, 1);
+    put(box(78, 2, 24), cream, x, y, z + 18, 4);
+    for (const s of [-35, -18, 0, 18, 35]) {
+      put(box(.9, 15, 1.2), cream, x + s, y - 11.5, z + 8, 4);
+      put(box(7, 1.2, 1.8), cream, x + s, y - 12, z + 16, 4);
+    }
+    for (let u = -42; u <= 42; u += 7) {
+      put(box(.55, 11, .55), '#7f3f32', x + u, y - 11.7, z + 7, 4);
+      put(box(5.5, .35, .35), '#bdb4a4', x + u, y - 12.1, z + 12.5, 4);
+    }
+    for (let u = -38; u <= 38; u += 19) put(cyl(7, 7, 1.2, 16), '#8eb1c8', x + u, y - 11.8, z + 19, 3);
+  }
+  { // Большой театр: колоннада, портик и квадрига Аполлона
+    const [x, y] = bolshoi, z = H(x, y), stone = '#eee5d5';
+    put(box(78, 20, 32), stone, x, y, z + 10, 1);
+    put(box(66, 7, 36), '#d8cbb5', x, y, z + 23.5, 1);
+    for (let u = -29; u <= 29; u += 7.25) {
+      put(cyl(1.05, 1.05, 14, 16), stone, x + u, y - 17.5, z + 14, 4);
+      put(cyl(1.45, 1.45, 1.1, 16), '#f7f1df', x + u, y - 17.5, z + 21.5, 4);
+    }
+    put(box(62, 1.4, 3), stone, x, y - 18, z + 24.2, 4);
+    const pediment = new THREE.Shape([[-31, 0], [31, 0], [0, 9]].map(p => new THREE.Vector2(...p)));
+    put(new THREE.ExtrudeGeometry(pediment, { depth: 2.5, bevelEnabled: false }), stone, x, y - 19.3, z + 24.8);
+    put(box(20, 1.2, 6), '#d6b15d', x, y - 19.8, z + 36, 11);
   }
   // конечность или складка от точки a к точке b; точки: [на восток, на юг, вверх]
   const limb = (o, a, b, r1, r2, col, flat = 1) => {
@@ -679,7 +706,7 @@ export function landmarks() {
     for (const [s, h, up, c] of [[24, 3, 1.5, '#6b231f'], [19, 2.6, 4.3, '#6b231f'], [15, .8, 6, '#1d1b1b'], [13, 1.8, 7.3, '#6b231f'], [9, 2.4, 9.4, '#1d1b1b'], [11, 1, 11.1, '#6b231f']]) put(box(s, h, s), c, x, y, z + up, 0, .81);
     put(box(4, 3, .4), '#1d1b1b', x + 9, y + 8, z + 1.5, 0, 2.38);
   }
-  for (const [[x, y], r] of [[basil, 19], [museum, 38], [arch, 25], [worker, 18], [ostankino, 30], [cosmos, 22], [tomb, 13]])
+  for (const [[x, y], r] of [[basil, 19], [museum, 38], [arch, 25], [worker, 18], [ostankino, 30], [cosmos, 22], [gum, 45], [bolshoi, 38], [tomb, 13]])
     put(cyl(r, r + 1, 12, 24), '#77716a', x, y, H(x, y) - 5.95);
   const m = new THREE.Mesh(mergeGeometries(out), mat);
   m.castShadow = m.receiveShadow = true;

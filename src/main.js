@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { loadTile, tileOf, toXY } from './data.js?v=1102';
-import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=1102';
-import { loadDem, H } from './terrain.js?v=1102';
-import places from './places.js?v=1102';
-import { menu } from './ui.js?v=1102';
-import { signs } from './signs.js?v=1102';
-import { traffic, weather, sound } from './life.js?v=1102';
+import { loadTile, tileOf, toXY } from './data.js?v=1103';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=1103';
+import { loadDem, H } from './terrain.js?v=1103';
+import places from './places.js?v=1103';
+import { menu } from './ui.js?v=1103';
+import { signs } from './signs.js?v=1103';
+import { traffic, weather, sound } from './life.js?v=1103';
 
 const $ = id => document.getElementById(id);
 addEventListener('contextmenu', e => e.preventDefault());
@@ -15,6 +15,22 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuff
 const phone = matchMedia('(pointer: coarse)').matches, best = Math.min(devicePixelRatio, phone ? 1.6 : 2);
 let roads = [];
 let ratio = Math.min(best, 1.5), frames = 0, mark = 0, last = 0, loaded = false, glide = null, vf = 0, vs = 0;
+let quality = 1;
+const applyQuality = () => {
+  const preset = [
+    { ratio: 1, shadow: 1024, far: 1400, traffic: .55, weather: 1200 },
+    { ratio: phone ? 1.3 : 1.5, shadow: phone ? 1024 : 2048, far: phone ? 1400 : 1800, traffic: 1, weather: 2500 },
+    { ratio: Math.min(2, devicePixelRatio), shadow: 4096, far: 2200, traffic: 1.35, weather: 4000 }
+  ][quality];
+  ratio = Math.min(preset.ratio, phone ? 1.6 : 2);
+  renderer.setPixelRatio(ratio);
+  sun.shadow.mapSize.setScalar(preset.shadow);
+  sun.shadow.map?.dispose();
+  sun.shadow.map = null;
+  scene.fog = scene.fog ? scene.fog : null;
+  cam.far = preset.far;
+  cam.updateProjectionMatrix();
+};
 renderer.setPixelRatio(ratio); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2; document.body.append(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(70, 1, .5, 4000);
 const hemi = new THREE.HemisphereLight('#dfeaff', '#6b5f50', 2), sun = new THREE.DirectionalLight('#fff', 1.5);
@@ -26,6 +42,7 @@ sun.castShadow = true;
 sun.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -250, right: 250, top: 250, bottom: -250, far: 1500 });
 sun.shadow.bias = -.0005; sun.shadow.normalBias = .6;
+applyQuality();
 const dome = new THREE.Mesh(new THREE.SphereGeometry(1000, 24, 12), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthTest: false, depthWrite: false,
   uniforms: { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, t: tick, cover: { value: .5 } },
@@ -47,7 +64,7 @@ const dome = new THREE.Mesh(new THREE.SphereGeometry(1000, 24, 12), new THREE.Sh
 dome.renderOrder = -1; dome.frustumCulled = false; scene.add(dome);
 const resize = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
-const move = traffic(scene), fall = weather(scene), showSigns = signs(scene);
+const move = traffic(scene, quality), fall = weather(scene, quality), showSigns = signs(scene);
 let street = '';
 
 let mode = 2, time = 0, sky = 0, speed = 0, yaw = .53, pitch = -.25, audio, egg = -1, note = '', nextChime = 0;
@@ -60,14 +77,16 @@ try {
     mode = [0, 1, 2].includes(saved.mode) ? saved.mode : mode;
     time = [0, 1, 2].includes(saved.time) ? saved.time : time;
     sky = [0, 1, 2].includes(saved.sky) ? saved.sky : sky;
+    quality = [0, 1, 2].includes(saved.quality) ? saved.quality : quality;
   }
 } catch {}
+applyQuality();
 paint();
 const saveCamera = () => {
   try {
     localStorage.setItem('moskva-camera-v1', JSON.stringify({
       x: cam.position.x, y: cam.position.y, z: cam.position.z,
-      yaw, pitch, mode, time, sky
+      yaw, pitch, mode, time, sky, quality
     }));
   } catch {}
 };
@@ -150,6 +169,7 @@ const redraw = menu($('nav'), [
   { icon: '🕒', title: 'Время', options: ['День', 'Закат', 'Ночь'], get: () => time, set: i => { time = i; paint(); soft(); } },
   { icon: '⛅', title: 'Погода', options: ['Ясно', 'Дождь', 'Снег'], get: () => sky, set: i => { sky = i; paint(); soft(); } },
   { icon: '🍃', title: 'Сезон', options: ['Лето', 'Осень'], get: () => autumn.value, set: i => { autumn.value = i; soft(); } },
+  { icon: '🎯', title: 'Качество', options: ['Экономия', 'Стандарт', 'Максимум'], get: () => quality, set: i => { quality = i; applyQuality(); soft(); saveCamera(); } },
   { icon: '📍', title: 'Места', options: places.map(p => p[5]), get: () => place, set: i => {
     egg = i - 1; actions.KeyE(); soft(); place = i;
     note = places[i][5] + '. ' + places[i][6]; clearTimeout(factTimer); factTimer = setTimeout(() => note = '', 8000);
