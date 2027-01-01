@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { facades } from './textures.js?v=1103';
-import { H } from './terrain.js?v=1103';
+import { facades } from './textures.js?v=1104';
+import { H } from './terrain.js?v=1104';
 
 const autumnU = { value: 0 };
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
@@ -85,6 +85,10 @@ export function inside([x, y], r) {
     if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
   return c;
 }
+const ringSign = r => Math.sign(r.reduce((sum, a, i) => {
+  const b = r[(i + 1) % r.length];
+  return sum + a[0] * b[1] - b[0] * a[1];
+}, 0)) || 1;
 const grid = new Map(), cell = v => Math.floor(v / 50);
 export const blocked = (x, y) => (grid.get(cell(x) + ',' + cell(y)) || []).some(r => inside([x, y], r));
 function solid(r) {
@@ -360,20 +364,19 @@ export async function build(items) {
       if (l < 6) return;
       const k = Math.max(2.5 / l, Math.min(1 - 2.5 / l, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l / l)), x = a[0] + dx * k, y = a[1] + dy * k, d = Math.hypot(p[0] - x, p[1] - y);
       if (d >= best) return;
-      let nx = dy / l, ny = -dx / l;
-      if (inside([x + nx * .5, y + ny * .5], r)) { nx = -nx; ny = -ny; }
+      const sign = ringSign(r), nx = dy / l * sign, ny = -dx / l * sign;
       best = d; out = { x: x + nx * .2, y: y + ny * .2, angle: Math.atan2(nx, -ny) };
     });
     return out;
   }
   // подъезды с козырьками, балконы и эркеры на двух длинных сторонах
   function details(r, h, series, color) {
+    const sign = ringSign(r);
     const sides = r.map((a, i) => [a, r[(i + 1) % r.length]]).map(([a, b]) => ({ a, b, l: Math.hypot(b[0] - a[0], b[1] - a[1]) }))
       .filter(e => e.l > 20).sort((p, q) => q.l - p.l).slice(0, 2);
     sides.forEach(({ a, b, l }, side) => {
       const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l;
-      let nx = uy, ny = -ux;
-      if (inside([(a[0] + b[0]) / 2 + nx, (a[1] + b[1]) / 2 + ny], r)) { nx = -nx; ny = -ny; }
+      const nx = uy * sign, ny = -ux * sign;
       const add = (d, out, y, w, ht, dp, col, kind = 0) => {
         if (houses.length < 4000) houses.push(paint(new THREE.BoxGeometry(w, ht, dp).toNonIndexed().rotateY(Math.atan2(uy, ux))
           .translate(a[0] + ux * d + nx * out, y, -(a[1] + uy * d + ny * out)), col, kind));
@@ -392,13 +395,13 @@ export async function build(items) {
       const b = r[(i + 1) % r.length], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
       return { a, b, l, ux: dx / l, uy: dy / l };
     }).filter(e => e.l > 4).sort((p, q) => q.l - p.l);
+    const sign = ringSign(r);
     const historic = !!tags.historic || holy || /palace|cathedral|church|mosque|synagogue/.test(tags['building:architecture'] || '');
     const entrance = /entrance|office|commercial|apartments|residential|hotel|retail/.test((tags.building || '') + ' ' + (tags['building:use'] || ''));
 
     for (const { a, b, l, ux, uy } of edges) {
-      let nx = uy, ny = -ux;
+      const nx = uy * sign, ny = -ux * sign;
       const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-      if (inside([mx + nx, my + ny], r)) { nx = -nx; ny = -ny; }
       const add = (d, y, w, ht, dp, col, kind = 0) => {
         if (houses.length >= 9000) return;
         houses.push(paint(new THREE.BoxGeometry(w, ht, dp).toNonIndexed().rotateY(Math.atan2(uy, ux))
@@ -424,8 +427,7 @@ export async function build(items) {
 
     if (entrance && edges[0] && houses.length < 9000) {
       const { a, b, l, ux, uy } = edges[0];
-      let nx = uy, ny = -ux, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-      if (inside([mx + nx, my + ny], r)) { nx = -nx; ny = -ny; }
+      const nx = uy * sign, ny = -ux * sign, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
       const entranceWidth = Math.min(3.2, l * .35);
       houses.push(paint(new THREE.BoxGeometry(entranceWidth, Math.min(3.2, h * .28), .32).toNonIndexed().rotateY(Math.atan2(uy, ux))
         .translate(mx + nx * .38, Math.min(1.6, h * .14), -(my + ny * .38)), '#302f2d', 0));

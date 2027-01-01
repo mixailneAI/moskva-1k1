@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { loadTile, tileOf, toXY } from './data.js?v=1103';
-import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=1103';
-import { loadDem, H } from './terrain.js?v=1103';
-import places from './places.js?v=1103';
-import { menu } from './ui.js?v=1103';
-import { signs } from './signs.js?v=1103';
-import { traffic, weather, sound } from './life.js?v=1103';
+import { loadTile, tileOf, toXY } from './data.js?v=1104';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=1104';
+import { loadDem, H } from './terrain.js?v=1104';
+import places from './places.js?v=1104';
+import { menu } from './ui.js?v=1104';
+import { signs } from './signs.js?v=1104';
+import { traffic, weather, sound } from './life.js?v=1104';
 
 const $ = id => document.getElementById(id);
 addEventListener('contextmenu', e => e.preventDefault());
@@ -41,7 +41,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; render
 sun.castShadow = true;
 sun.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -250, right: 250, top: 250, bottom: -250, far: 1500 });
-sun.shadow.bias = -.0005; sun.shadow.normalBias = .6;
+sun.shadow.bias = -.00025; sun.shadow.normalBias = .04;
 applyQuality();
 const dome = new THREE.Mesh(new THREE.SphereGeometry(1000, 24, 12), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthTest: false, depthWrite: false,
