@@ -1,16 +1,16 @@
 import * as THREE from 'three';
-import { loadTile, tileOf, toXY } from './data.js?v=0910';
-import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=0910';
-import { loadDem, H } from './terrain.js?v=0910';
-import places from './places.js?v=0910';
-import { menu } from './ui.js?v=0910';
-import { signs } from './signs.js?v=0910';
-import { traffic, weather, sound } from './life.js?v=0910';
+import { loadTile, tileOf, toXY } from './data.js?v=1000';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=1000';
+import { loadDem, H } from './terrain.js?v=1000';
+import places from './places.js?v=1000';
+import { menu } from './ui.js?v=1000';
+import { signs } from './signs.js?v=1000';
+import { traffic, weather, sound } from './life.js?v=1000';
 
 const $ = id => document.getElementById(id);
 addEventListener('contextmenu', e => e.preventDefault());
 let shadowKey = '';
-$('osm').textContent = '© участники OpenStreetMap · 0.9.10';
+$('osm').textContent = '© участники OpenStreetMap · 1.0.0';
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
 const phone = matchMedia('(pointer: coarse)').matches, best = Math.min(devicePixelRatio, phone ? 1.6 : 2);
 let roads = [];
@@ -216,14 +216,17 @@ el.onpointermove = e => {
 };
 el.onpointerup = el.onpointercancel = e => touches.delete(e.pointerId);
 
-const tiles = new Map(), seen = new Set(), loading = new Set();
+const tiles = new Map(), seen = new Set(), loading = new Set(), tileFailures = new Map();
 let status = '';
 function load(key, i, j) {
   loading.add(key);
   loadTile(key).then(async all => {
     const items = all.filter(f => !seen.has(f.id)); items.forEach(f => seen.add(f.id));
     const g = await build(items); scene.add(g); tiles.set(key, { i, j, g, ids: items.map(f => f.id) }); roads = [...tiles.values()].flatMap(t => t.g.userData.roads); status = '';
-  }).catch(e => status = 'Квартал не загрузился, повторяю (' + e.message + ')').finally(() => loading.delete(key));
+  }).catch(e => {
+    tileFailures.set(key, performance.now() + 5000);
+    status = 'Квартал не загрузился, повторяю (' + e.message + ')';
+  }).finally(() => loading.delete(key));
 }
 const around = [];
 for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) around.push([a, b]);
@@ -233,10 +236,10 @@ function stream() {
   for (const [k, t] of tiles) if (k !== 'big' && Math.max(Math.abs(t.i - ci), Math.abs(t.j - cj)) > (phone ? 2 : 3)) {
     scene.remove(t.g); t.g.children.forEach(x => { if (!x.isInstancedMesh) x.geometry.dispose(); else x.dispose(); }); t.ids.forEach(id => seen.delete(id)); tiles.delete(k); roads = [...tiles.values()].flatMap(t => t.g.userData.roads);
   }
-  if (!tiles.has('big') && !loading.has('big')) load('big');
+  if (!tiles.has('big') && !loading.has('big') && (tileFailures.get('big') || 0) < performance.now()) load('big');
   for (const [a, b] of around) {
     const i = ci + a, j = cj + b, key = i + '_' + j;
-    if (tiles.has('big') && loading.size < (loaded ? 1 : 4) && (!phone || Math.hypot(a, b) <= 2) && !tiles.has(key) && !loading.has(key)) load(key, i, j);
+    if (tiles.has('big') && loading.size < (loaded ? 1 : 4) && (!phone || Math.hypot(a, b) <= 2) && !tiles.has(key) && !loading.has(key) && (tileFailures.get(key) || 0) < performance.now()) load(key, i, j);
   }
 }
 loadDem().then(() => { scene.add(landmarks()); setInterval(stream, 300); });

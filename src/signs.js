@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { H } from './terrain.js?v=0910';
+import { H } from './terrain.js?v=1000';
 export function signs(scene) {
   const cache = new Map(), colors = ['#7a1f1f', '#14532d', '#1f2a44', '#3b2f2f', '#5b2a86'];
   const geo = new THREE.PlaneGeometry(1, 1);

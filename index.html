@@ -1,5 +1,7 @@
 <!doctype html><html lang="ru"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#14161c">
+<meta name="description" content="Интерактивная 1:1 3D-карта Москвы с данными OpenStreetMap">
 <title>Москва 1:1</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;touch-action:none;font:14px system-ui,sans-serif;-webkit-user-select:none;user-select:none}
@@ -42,4 +44,4 @@ button.on{background:linear-gradient(135deg,#b3263a,#7a1a2b);border-color:#ff8a9
 <script>addEventListener('error', e => { const d = document.createElement('div'); d.style.top = '45%'; d.textContent = 'Ошибка: ' + e.message + ' ' + (e.lineno || ''); document.body.append(d); document.getElementById('load').classList.add('done'); }, { once: true });
 setTimeout(() => document.getElementById('load').classList.add('done'), 40000);</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="./src/main.js?v=0910"></script>
+<script type="module" src="./src/main.js?v=1000"></script>

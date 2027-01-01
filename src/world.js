@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { facades } from './textures.js?v=0910';
-import { H } from './terrain.js?v=0910';
+import { facades } from './textures.js?v=1000';
+import { H } from './terrain.js?v=1000';
 
 const autumnU = { value: 0 };
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
