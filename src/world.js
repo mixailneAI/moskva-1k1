@@ -128,7 +128,7 @@ function roof(r, shape, base, h, color) {
     : shape === 'dome' ? [[1, 0], [.92, .4], [.7, .7], [.38, .92], [0, 1]] : [[1, 0], [0, 1]];
   const g = new THREE.LatheGeometry(profile.map(([a, b]) => new THREE.Vector2(a * R, b * (h || R * 1.4))), shape === 'pyramidal' ? Math.max(4, Math.min(r.length, 8)) : 16).toNonIndexed();
   g.computeVertexNormals();
-  return paint(g.translate(cx, base, -cy), color, 11);
+  return paint(g.translate(cx, base + .04, -cy), color, 11);
 }
 function lift(g, base) { g.translate(0, base, 0); g.attributes.lift.array.fill(base); return g; }
 const deck = new Map(), water = [];
@@ -205,6 +205,7 @@ const walls = ['#c9a45c', '#c08a6a', '#c8bfae', '#9fae9c', '#b9766a', '#d3c08f',
 const roofs = ['#7d3b32', '#56675c', '#6d7075', '#4c5058', '#8a5a40'];
 
 function hip(r, z, color) {
+  z += .04;
   let turn = 0, area = 0, longest = 0;
   for (let i = 0; i < r.length; i++) {
     const a = r[i], b = r[(i + 1) % r.length], c = r[(i + 2) % r.length], k = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
@@ -311,7 +312,7 @@ export async function build(items) {
         if (tall && !t['building:colour']) color.set('#4a79b5');
         const kind = tall ? 3 : small ? 0 : series || (mt === 'brick' ? 4 : mt === 'glass' ? 3 : holy ? (color.r > color.g * 1.8 ? (area > 150 ? 1 : 4) : (t['building:part'] && !shaped && area > 120 && h - min > 7 ? 1 : 0)) : glass ? 3 : h >= 25 ? 2 : 1);
         const from = houses.length, base = Math.min(...r.map(p => H(...p)));
-        houses.push(slab(r, f.inner, min || -6, h - rh + (seed % 9) * .04, color, kind, t['roof:colour'] || (holy ? (color.r > color.g * 1.8 && area > 150 ? '#9aa3a8' : null) : roofs[seed % roofs.length])));
+        houses.push(slab(r, f.inner, min || -6, h - rh, color, kind, t['roof:colour'] || (holy ? (color.r > color.g * 1.8 && area > 150 ? '#9aa3a8' : null) : roofs[seed % roofs.length])));
         if (shaped) houses.push(roof(r, t['roof:shape'], h - rh, rh, tone(t['roof:colour'] || '#' + color.getHexString())));
         if (kind === 1 && !shaped && !t['building:part'] && h < 22 && r.length <= 8 && area < 3000 && !f.inner.length) {
           const g = hip(r, h, t['roof:colour'] ? tone(t['roof:colour']) : roofs[seed % roofs.length]);

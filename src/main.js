@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 addEventListener('contextmenu', e => e.preventDefault());
 let shadowKey = '';
 $('osm').textContent = '© участники OpenStreetMap · 0.9.10';
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
 const phone = matchMedia('(pointer: coarse)').matches, best = Math.min(devicePixelRatio, phone ? 1.6 : 2);
 let roads = [];
 let ratio = Math.min(best, 1.5), frames = 0, mark = 0, last = 0, loaded = false, glide = null, vf = 0, vs = 0;
