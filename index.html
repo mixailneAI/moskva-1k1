@@ -9,6 +9,7 @@ button{font:inherit;border-radius:14px;padding:11px 12px;transition:transform .1
 #q{position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top,0px));width:calc(100% - 96px);max-width:360px;border-radius:24px;padding:12px 18px;font:inherit;outline:0;box-sizing:border-box}#q::placeholder{color:#fffa}
 #menu{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px));width:56px;height:44px;font-size:20px}
 #hud{left:12px;top:68px;max-width:70vw;padding:9px 14px;border-radius:14px}
+#hud[role="status"]{font-size:12px;line-height:1.35}
 #osm{left:8px;bottom:6px;font-size:10px;color:#fffc;text-shadow:0 1px 2px #000}
 #Space,#KeyC{position:fixed;right:12px;width:52px;height:46px;padding:0}#Space{bottom:190px}#KeyC{bottom:138px}
 #map{position:fixed;right:12px;bottom:12px;width:116px;height:116px;border-radius:50%;border:2px solid #fff6;box-shadow:0 6px 20px #0006}
@@ -33,9 +34,9 @@ button.on{background:linear-gradient(135deg,#b3263a,#7a1a2b);border-color:#ff8a9
 <path fill="#12060a" d="M0 130V100h20V70h6V55l8-30 8 30v15h6v30h22V92h8v8h14V60h-4l14-42 14 42h-4v40h20V84q-12-8-3-22l9-14 9 14q9 14-3 22v16h16V66l10-26 10 26v34h18V92h8v8h20V70h6V48l9-28 9 28v22h6v30h14v30z"/>
 <path id="star" fill="#ff2d3f" d="M42 9l3 8h8l-6 5 2 8-7-5-7 5 2-8-6-5h8z"/></svg>
 <div id="title">МОСКВА 1:1</div><div id="track"><div id="bar"></div></div><div id="pct">0%</div><div id="note">Строим город…</div></div>
-<div id="vig"></div><div id="hud" class="glass" hidden></div><div id="osm">© участники OpenStreetMap</div>
-<input id="q" placeholder="Адрес в Москве" enterkeyhint="search"><button id="menu">☰</button>
-<button id="Space">▲</button><button id="KeyC">▼</button><canvas id="map" width="150" height="150"></canvas>
+<div id="vig"></div><div id="hud" class="glass" role="status" aria-live="polite" hidden></div><div id="osm">© участники OpenStreetMap</div>
+<input id="q" placeholder="Адрес в Москве" enterkeyhint="search" autocomplete="street-address" aria-label="Адрес в Москве"><button id="menu" aria-label="Открыть меню" aria-controls="nav" aria-expanded="false">☰</button>
+<button id="Space" aria-label="Поднять камеру">▲</button><button id="KeyC" aria-label="Опустить камеру">▼</button><canvas id="map" width="150" height="150" role="img" aria-label="Мини-карта Москвы"></canvas>
 <div id="joy"><div id="knob"></div></div>
 <nav id="nav" class="glass"><div id="sub"></div><div class="row"></div></nav>
 <script>addEventListener('error', e => { const d = document.createElement('div'); d.style.top = '45%'; d.textContent = 'Ошибка: ' + e.message + ' ' + (e.lineno || ''); document.body.append(d); document.getElementById('load').classList.add('done'); }, { once: true });

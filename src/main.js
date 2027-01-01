@@ -74,10 +74,19 @@ const actions = {
     cam.position.set(x + Math.sin(ry) * d, H(x, y) + h, -y + Math.cos(ry) * d);
     glide = cam.position.clone(); cam.position.y += 120; // плавный спуск к объекту
   },
-  menu: () => $('nav').classList.toggle('open'),
+  menu: () => {
+    $('nav').classList.toggle('open');
+  },
   KeyF: setMode, KeyT: () => { time = (time + 1) % 3; paint(); }, KeyR: () => { sky = (sky + 1) % 3; paint(); },
 };
 const keys = {}, touches = new Map();
+const nav = $('nav'), menuButton = $('menu');
+const syncMenuState = () => menuButton.setAttribute('aria-expanded', nav.classList.contains('open') ? 'true' : 'false');
+new MutationObserver(syncMenuState).observe(nav, { attributes: true, attributeFilter: ['class'] });
+syncMenuState();
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && nav.classList.contains('open')) nav.classList.remove('open');
+});
 const wake = () => { try { audio ||= sound(); } catch {} };
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; wake(); keys[e.code] = 1; if (!e.repeat) actions[e.code]?.(); });
 addEventListener('keyup', e => keys[e.code] = 0);
@@ -145,13 +154,51 @@ view.addEventListener('pointermove', e => {
 const release = e => { if (e.pointerId !== jid) return; jid = null; joy.classList.remove('on'); knob.style.transform = ''; };
 view.addEventListener('pointerup', release); view.addEventListener('pointercancel', release);
 $('q').onchange = async e => {
+  const query = e.target.value.trim();
+  if (!query) { note = ''; e.target.blur(); return; }
+  let search;
+  e.target.setAttribute('aria-busy', 'true');
+  e.target.classList.add('searching');
+  note = 'Ищем адрес…';
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
   try {
-    const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&bounded=1&viewbox=37.3,55.95,37.9,55.55&q=' + encodeURIComponent(e.target.value))).json();
-    if (!r[0]) note = 'Адрес не найден';
-    else { const [x, y] = toXY(+r[0].lat, +r[0].lon); mode = 2; cam.position.set(x, 80, -y + 100); yaw = 0; pitch = -.6; note = ''; }
-  } catch { note = 'Поиск сейчас недоступен'; }
+    search = await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({
+      format: 'json',
+      limit: '1',
+      bounded: '1',
+      addressdetails: '1',
+      'accept-language': 'ru',
+      viewbox: '37.36,55.92,37.85,55.57',
+      q: query
+    }), { signal: controller.signal });
+    if (!search.ok) throw new Error(search.status);
+    const r = await search.json();
+    if (!r[0]) {
+      note = 'Адрес не найден';
+    } else {
+      const lat = +r[0].lat, lon = +r[0].lon;
+      if (lat < 55.57 || lat > 55.92 || lon < 37.36 || lon > 37.85) { note = 'Адрес находится за пределами Москвы'; }
+      else {
+        const [x, y] = toXY(lat, lon);
+        mode = 2; speed = 0; cam.position.set(x, 80, -y + 100); yaw = 0; pitch = -.6;
+        e.target.value = r[0].display_name.replace(/, Россия.*$/, '');
+        note = '';
+      }
+    }
+  } catch (error) {
+    note = error.name === 'AbortError' ? 'Поиск занял слишком много времени' : 'Поиск сейчас недоступен';
+  } finally {
+    clearTimeout(timeout);
+    e.target.removeAttribute('aria-busy');
+    e.target.classList.remove('searching');
+  }
   e.target.blur(); if (note) setTimeout(() => note = '', 4000);
 };
+$('q').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+  if (e.key === 'Escape') { e.currentTarget.value = ''; e.currentTarget.blur(); }
+});
 const el = renderer.domElement;
 el.onpointerdown = e => { wake(); $('q').blur(); el.setPointerCapture(e.pointerId); touches.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, stick: e.pointerType === 'touch' && e.clientX < innerWidth / 2 }); };
 el.onpointermove = e => {
