@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { H } from './terrain.js?v=1000';
+import { H } from './terrain.js?v=1102';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 function model(parts) {
   return mergeGeometries(parts.map(([g, color, x, y, z]) => {

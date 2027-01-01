@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { loadTile, tileOf, toXY } from './data.js?v=1000';
-import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=1000';
-import { loadDem, H } from './terrain.js?v=1000';
-import places from './places.js?v=1000';
-import { menu } from './ui.js?v=1000';
-import { signs } from './signs.js?v=1000';
-import { traffic, weather, sound } from './life.js?v=1000';
+import { loadTile, tileOf, toXY } from './data.js?v=1102';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=1102';
+import { loadDem, H } from './terrain.js?v=1102';
+import places from './places.js?v=1102';
+import { menu } from './ui.js?v=1102';
+import { signs } from './signs.js?v=1102';
+import { traffic, weather, sound } from './life.js?v=1102';
 
 const $ = id => document.getElementById(id);
 addEventListener('contextmenu', e => e.preventDefault());
@@ -51,6 +51,28 @@ const move = traffic(scene), fall = weather(scene), showSigns = signs(scene);
 let street = '';
 
 let mode = 2, time = 0, sky = 0, speed = 0, yaw = .53, pitch = -.25, audio, egg = -1, note = '', nextChime = 0;
+try {
+  const saved = JSON.parse(localStorage.getItem('moskva-camera-v1') || 'null');
+  if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.z)) {
+    cam.position.set(saved.x, saved.y || 90, saved.z);
+    yaw = Number.isFinite(saved.yaw) ? saved.yaw : yaw;
+    pitch = Number.isFinite(saved.pitch) ? saved.pitch : pitch;
+    mode = [0, 1, 2].includes(saved.mode) ? saved.mode : mode;
+    time = [0, 1, 2].includes(saved.time) ? saved.time : time;
+    sky = [0, 1, 2].includes(saved.sky) ? saved.sky : sky;
+  }
+} catch {}
+paint();
+const saveCamera = () => {
+  try {
+    localStorage.setItem('moskva-camera-v1', JSON.stringify({
+      x: cam.position.x, y: cam.position.y, z: cam.position.z,
+      yaw, pitch, mode, time, sky
+    }));
+  } catch {}
+};
+setInterval(saveCamera, 4000);
+addEventListener('pagehide', saveCamera);
 function paint() {
   const [c, h, s, n] = [['#a9c8e8', 1.6, 2.4, 0], ['#f27d3c', 1.1, 1.2, .5], ['#0d1430', .5, .15, 1]][time];
   const col = sky ? new THREE.Color(c).lerp(new THREE.Color('#777f88'), .6 * (1 - n)) : new THREE.Color(c);
@@ -222,7 +244,7 @@ function load(key, i, j) {
   loading.add(key);
   loadTile(key).then(async all => {
     const items = all.filter(f => !seen.has(f.id)); items.forEach(f => seen.add(f.id));
-    const g = await build(items); scene.add(g); tiles.set(key, { i, j, g, ids: items.map(f => f.id) }); roads = [...tiles.values()].flatMap(t => t.g.userData.roads); status = '';
+    const g = await build(items); scene.add(g); tiles.set(key, { i, j, g, ids: items.map(f => f.id) }); roads = [...tiles.values()].flatMap(t => t.g.userData.roads); tileFailures.delete(key); status = '';
   }).catch(e => {
     tileFailures.set(key, performance.now() + 5000);
     status = 'Квартал не загрузился, повторяю (' + e.message + ')';
@@ -246,6 +268,7 @@ loadDem().then(() => { scene.add(landmarks()); setInterval(stream, 300); });
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
+  if (document.hidden) { clock.getDelta(); return; }
   const dt = Math.min(clock.getDelta(), .05), p = cam.position;
   let f = (keys.KeyW || 0) - (keys.KeyS || 0), s = (keys.KeyD || 0) - (keys.KeyA || 0);
   for (const t of touches.values()) if (t.stick) { f += Math.max(-1, Math.min(1, (t.sy - t.y) / 60)); s += Math.max(-1, Math.min(1, (t.x - t.sx) / 60)); }
