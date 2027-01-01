@@ -233,7 +233,9 @@ export async function build(items) {
   const solidFirst = f => f.t.building || f.t['building:part'] ? 0 : 1;
   const sorted = [...items].sort((a, b) => solidFirst(a) - solidFirst(b));
   const one = (f, n) => {
-    const t = f.t, seed = Math.abs(Math.round((f.outer[0]?.[0]?.[0] || n) * 7));
+    const t = f.t;
+    const startYear = parseInt(t.start_date) || 0;
+    const seed = (Math.abs(Math.round((f.outer[0]?.[0]?.[0] || n) * 7)) + startYear % 31) % 31;
     if (t.tunnel || +t.layer < 0 || t.location === 'underground') return;
     if (t.barrier === 'city_wall' && f.line) return void wall(f.line);
     const track = /^(tram|rail|light_rail)$/.test(t.railway) && (t.railway === 'tram' ? 'tram' : 'rail');
@@ -319,6 +321,7 @@ export async function build(items) {
           if (g) houses.push(g);
         }
         if (series) details(r, h, series, color);
+        architecturalDetails(r, h, holy, area, series, t);
         for (let i = from; i < houses.length; i++) lift(houses[i], base);
         if (min < 2) solid(r);
       }
@@ -381,6 +384,54 @@ export async function build(items) {
         else for (let y = 3.5; y < h - 2; y += 2.8) add(d, .4, y, 2.8, 1, .8, '#d8d4c8');
       }
     });
+  }
+  // архитектурные элементы по контуру: цоколь, карниз, пилястры, парапет и вход
+  function architecturalDetails(r, h, holy, area, series, tags) {
+    if (area < 25 || h < 5.5 || houses.length >= 9000) return;
+    const edges = r.map((a, i) => {
+      const b = r[(i + 1) % r.length], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      return { a, b, l, ux: dx / l, uy: dy / l };
+    }).filter(e => e.l > 4).sort((p, q) => q.l - p.l);
+    const historic = !!tags.historic || holy || /palace|cathedral|church|mosque|synagogue/.test(tags['building:architecture'] || '');
+    const entrance = /entrance|office|commercial|apartments|residential|hotel|retail/.test((tags.building || '') + ' ' + (tags['building:use'] || ''));
+
+    for (const { a, b, l, ux, uy } of edges) {
+      let nx = uy, ny = -ux;
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      if (inside([mx + nx, my + ny], r)) { nx = -nx; ny = -ny; }
+      const add = (d, y, w, ht, dp, col, kind = 0) => {
+        if (houses.length >= 9000) return;
+        houses.push(paint(new THREE.BoxGeometry(w, ht, dp).toNonIndexed().rotateY(Math.atan2(uy, ux))
+          .translate(mx + ux * d + nx * .22, y, -(my + uy * d + ny * .22)), col, kind));
+      };
+      if (h >= 8 && area >= 80) add(0, h - .28, l - .35, .56, .38, historic ? '#d9d1bd' : '#7d7e7a', 4);
+      if (holy || historic || h >= 16) add(0, 0.65, l - .25, 1.2, .42, '#aaa79f', 4);
+
+      if ((historic || holy) && h >= 12 && l >= 14) {
+        for (let d = -l / 2 + 4; d < l / 2 - 3; d += 7) add(d, h * .43, .42, h * .72, .48, '#d8d1c1', 4);
+      } else if (h >= 20 && l >= 18) {
+        for (let d = -l / 2 + 5; d < l / 2 - 4; d += 10) add(d, h * .52, .28, h * .86, .32, '#8f918d', 4);
+      }
+      if (!holy && h >= 10 && area >= 300) add(0, h - .05, l - .3, .42, .42, '#62686a', 4);
+      if (/apartments|residential/.test((tags.building || '') + ' ' + (tags['building:use'] || '')) && h >= 12 && l >= 10) {
+        for (let d = -l / 2 + 5; d < l / 2 - 4; d += 8)
+          for (let y = 4.2; y < h - 3; y += 3.2) {
+            add(d, y, 2.2, .12, 1.1, '#b8b8b2', 7);
+            add(d, y + .58, 2.2, .08, .08, '#737a7c', 4);
+          }
+      }
+    }
+
+    if (entrance && edges[0] && houses.length < 9000) {
+      const { a, b, l, ux, uy } = edges[0];
+      let nx = uy, ny = -ux, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      if (inside([mx + nx, my + ny], r)) { nx = -nx; ny = -ny; }
+      const entranceWidth = Math.min(3.2, l * .35);
+      houses.push(paint(new THREE.BoxGeometry(entranceWidth, Math.min(3.2, h * .28), .32).toNonIndexed().rotateY(Math.atan2(uy, ux))
+        .translate(mx + nx * .38, Math.min(1.6, h * .14), -(my + ny * .38)), '#302f2d', 0));
+      houses.push(paint(new THREE.BoxGeometry(entranceWidth + 1.2, .35, .55).toNonIndexed().rotateY(Math.atan2(uy, ux))
+        .translate(mx + nx * .48, Math.min(3.3, h * .28), -(my + ny * .48)), historic ? '#d0c8b6' : '#777c7e', 4));
+    }
   }
   function shelter([x, y], name) {
     let best = 30, u;
