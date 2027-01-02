@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { loadTile, tileOf, toXY } from './data.js?v=1104';
-import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=1104';
-import { loadDem, H } from './terrain.js?v=1104';
-import places from './places.js?v=1104';
-import { menu } from './ui.js?v=1104';
-import { signs } from './signs.js?v=1104';
-import { traffic, weather, sound } from './life.js?v=1104';
+import { loadTile, tileOf, toXY } from './data.js?v=1105';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=1105';
+import { loadDem, H } from './terrain.js?v=1105';
+import places from './places.js?v=1105';
+import { menu } from './ui.js?v=1105';
+import { signs } from './signs.js?v=1105';
+import { traffic, weather, sound } from './life.js?v=1105';
 
 const $ = id => document.getElementById(id);
 addEventListener('contextmenu', e => e.preventDefault());

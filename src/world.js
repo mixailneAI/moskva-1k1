@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { facades } from './textures.js?v=1104';
-import { H } from './terrain.js?v=1104';
+import { uniqueBuildingOutlines } from './data.js?v=1105';
+import { facades } from './textures.js?v=1105';
+import { H } from './terrain.js?v=1105';
 
 const autumnU = { value: 0 };
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
@@ -235,7 +236,8 @@ export async function build(items) {
   const group = new THREE.Group(), parks = group.userData.parks = [], roads = group.userData.roads = [], houses = [], flat = [], trees = [], rings = [], signs = group.userData.signs = [];
   for (const f of items) if (f.t.natural === 'water') for (const r of f.outer) flood(r, f.inner);
   const solidFirst = f => f.t.building || f.t['building:part'] ? 0 : 1;
-  const sorted = [...items].sort((a, b) => solidFirst(a) - solidFirst(b));
+  const deduplicated = uniqueBuildingOutlines(items);
+  const sorted = deduplicated.sort((a, b) => solidFirst(a) - solidFirst(b));
   const one = (f, n) => {
     const t = f.t;
     const startYear = parseInt(t.start_date) || 0;
@@ -378,8 +380,11 @@ export async function build(items) {
       const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l;
       const nx = uy * sign, ny = -ux * sign;
       const add = (d, out, y, w, ht, dp, col, kind = 0) => {
-        if (houses.length < 4000) houses.push(paint(new THREE.BoxGeometry(w, ht, dp).toNonIndexed().rotateY(Math.atan2(uy, ux))
-          .translate(a[0] + ux * d + nx * out, y, -(a[1] + uy * d + ny * out)), col, kind));
+        if (houses.length < 4000) {
+          const offset = Math.max(out, Math.abs(dp) / 2 + .015);
+          houses.push(paint(new THREE.BoxGeometry(w, ht, dp).toNonIndexed().rotateY(Math.atan2(uy, ux))
+            .translate(a[0] + ux * d + nx * offset, y, -(a[1] + uy * d + ny * offset)), col, kind));
+        }
       };
       for (let d = 7; d < l - 4; d += side ? 9.6 : 15) {
         if (!side) { add(d, .1, 1.2, 1.6, 2.4, .2, '#3a2a22'); add(d, .8, 2.8, 3, .2, 1.6, '#6d6d6d'); }
@@ -404,8 +409,9 @@ export async function build(items) {
       const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
       const add = (d, y, w, ht, dp, col, kind = 0) => {
         if (houses.length >= 9000) return;
+        const offset = Math.max(.22, Math.abs(dp) / 2 + .015);
         houses.push(paint(new THREE.BoxGeometry(w, ht, dp).toNonIndexed().rotateY(Math.atan2(uy, ux))
-          .translate(mx + ux * d + nx * .22, y, -(my + uy * d + ny * .22)), col, kind));
+          .translate(mx + ux * d + nx * offset, y, -(my + uy * d + ny * offset)), col, kind));
       };
       if (h >= 8 && area >= 80) add(0, h - .28, l - .35, .56, .38, historic ? '#d9d1bd' : '#7d7e7a', 4);
       if (holy || historic || h >= 16) add(0, 0.65, l - .25, 1.2, .42, '#aaa79f', 4);
