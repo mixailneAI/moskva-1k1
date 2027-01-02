@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { H } from './terrain.js?v=1105';
+import { H } from './terrain.js?v=1106';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 function model(parts) {
   return mergeGeometries(parts.map(([g, color, x, y, z]) => {
@@ -30,16 +30,19 @@ export function traffic(scene, quality = 1) {
     m.frustumCulled = false; scene.add(m);
     return { m, walk, a: Array.from({ length: n }, (_, i) => (m.setColorAt(i, new THREE.Color(colors[i % colors.length])), { v: walk ? 1 + Math.random() : 7 + Math.random() * 8 })) };
   };
-  const dense = [0.55, 1, 1.35][quality];
-  const groups = [make(bus(), Math.round(14 * dense), false, ['#2b7bd6', '#c9433a', '#2f7d62']), make(car(), Math.round(90 * dense), false, ['#f2c200', '#eee', '#222', '#a33', '#31537d', '#dfe2dc']), make(person(), Math.round(180 * dense), true, ['#345', '#a44', '#575', '#c96', '#bca', '#777'])];
-  groups.push({ ...make(train(14), Math.round(10 * dense), false, ['#d7262b']), type: 'tram' }, { ...make(train(22), Math.round(12 * dense), false, ['#c9433a']), type: 'rail' });
-  return (dt, roads, p) => {
+  const baseCounts = [14, 90, 180, 10, 12], capacities = baseCounts.map(n => Math.ceil(n * 1.35));
+  const groups = [make(bus(), capacities[0], false, ['#2b7bd6', '#c9433a', '#2f7d62']), make(car(), capacities[1], false, ['#f2c200', '#eee', '#222', '#a33', '#31537d', '#dfe2dc']), make(person(), capacities[2], true, ['#345', '#a44', '#575', '#c96', '#bca', '#777'])];
+  groups.push({ ...make(train(14), capacities[3], false, ['#d7262b']), type: 'tram' }, { ...make(train(22), capacities[4], false, ['#c9433a']), type: 'rail' });
+  const setQuality = q => groups.forEach((g, i) => { g.m.count = Math.round(baseCounts[i] * [0.55, 1, 1.35][q]); });
+  setQuality(quality);
+  const update = (dt, roads, p) => {
     for (const g of groups) {
       if (g.src !== roads) { g.src = roads; g.list = roads.filter(r => r.type === (g.type || (g.walk ? 'walk' : 'car'))); }
       const list = g.list;
       g.m.visible = !!list.length;
       if (!list.length) continue;
       g.a.forEach((c, i) => {
+        if (i >= g.m.count) return;
         const far = q => Math.hypot(q[0] - p.x, q[1] + p.z) > 500;
         if (!c.l || c.k >= c.l.length - 1 || far(c.l[c.k])) {
           for (let n = 0; n < 30; n++) { c.l = list[Math.random() * list.length | 0].line; c.k = Math.random() * (c.l.length - 1) | 0; if (!far(c.l[c.k])) break; }
@@ -57,18 +60,24 @@ export function traffic(scene, quality = 1) {
       g.m.instanceMatrix.needsUpdate = true;
     }
   };
+  update.setQuality = setQuality;
+  return update;
 }
 export function weather(scene, quality = 1) {
-  const n = [1200, 2500, 4000][quality], a = Float32Array.from({ length: n * 3 }, (_, i) => Math.random() * (i % 3 === 1 ? 40 : 80));
+  const max = 4000, a = Float32Array.from({ length: max * 3 }, (_, i) => Math.random() * (i % 3 === 1 ? 40 : 80));
   const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(a, 3));
   const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: .15 }));
   pts.frustumCulled = false; scene.add(pts);
-  return (dt, kind, p) => {
+  let count = [1200, 2500, 4000][quality];
+  g.setDrawRange(0, count);
+  const update = (dt, kind, p) => {
     pts.visible = kind > 0; pts.material.color.set(kind === 1 ? '#9bc' : '#fff');
-    for (let i = 1; i < n * 3; i += 3) a[i] = (a[i] - dt * (kind === 1 ? 25 : 3) + 40) % 40;
+    for (let i = 1; i < count * 3; i += 3) a[i] = (a[i] - dt * (kind === 1 ? 25 : 3) + 40) % 40;
     g.attributes.position.needsUpdate = true;
     pts.position.set(p.x - 40, p.y - 20, p.z - 40);
   };
+  update.setQuality = q => { count = [1200, 2500, 4000][q]; g.setDrawRange(0, count); };
+  return update;
 }
 export function sound() {
   const c = new AudioContext(), buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
