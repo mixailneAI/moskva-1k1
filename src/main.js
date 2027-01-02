@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { loadTile, tileOf, toXY } from './data.js?v=1106';
-import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=1106';
-import { loadDem, H } from './terrain.js?v=1106';
-import places from './places.js?v=1106';
-import { menu } from './ui.js?v=1106';
-import { signs } from './signs.js?v=1106';
-import { traffic, weather, sound } from './life.js?v=1106';
+import { loadTile, tileOf, toXY } from './data.js?v=1108';
+import { build, blocked, night, snow, tick, ground as makeGround, floor, landmarks, autumn } from './world.js?v=1108';
+import { loadDem, H } from './terrain.js?v=1108';
+import places from './places.js?v=1108';
+import { menu } from './ui.js?v=1108';
+import { signs } from './signs.js?v=1108';
+import { traffic, weather, sound } from './life.js?v=1108';
 
 const $ = id => document.getElementById(id);
 addEventListener('contextmenu', e => e.preventDefault());
@@ -340,6 +340,14 @@ function loader() {
   const [ci, cj] = tileOf(cam.position.x, -cam.position.z);
   let n = tiles.has('big') ? 1 : 0;
   for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (tiles.has((ci + a) + '_' + (cj + b))) n++;
-  $('bar').style.width = n * 10 + '%'; $('pct').textContent = n * 10 + '%';
-  if (n === 10 || clock.elapsedTime > 30) { loaded = true; $('load').classList.add('done'); }
+  const progress = Math.min(100, n * 10);
+  $('bar').style.width = progress + '%';
+  $('pct').textContent = progress + '%';
+  $('track').setAttribute('aria-valuenow', progress);
+  $('loadstate').textContent = n < 1 ? 'Подключаем карту города' : n < 4 ? 'Собираем центральные кварталы' : n < 10 ? 'Подгружаем соседние улицы' : 'Город готов к прогулке';
+  if (n === 10 || clock.elapsedTime > 30) {
+    loaded = true;
+    $('load').setAttribute('aria-busy', 'false');
+    $('load').classList.add('done');
+  }
 }

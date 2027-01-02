@@ -25,23 +25,81 @@ button.on{background:linear-gradient(135deg,#b3263a,#7a1a2b);border-color:#ff8a9
 #joy{width:110px;height:110px;border-radius:50%;border:2px solid #fff8;background:#0003;opacity:0;pointer-events:none;transition:opacity .2s}#joy.on{opacity:1}
 #knob{left:31px;top:31px;width:48px;height:48px;border-radius:50%;background:#fffc;position:absolute}
 #vig{inset:0;background:radial-gradient(ellipse,#0000 65%,#0004);pointer-events:none}
-#load{inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;background:linear-gradient(#2a0d10,#6e1f1f);transition:opacity .9s,visibility .9s}
-#load div{position:static}#load.done{opacity:0;visibility:hidden}#title{font-size:34px;font-weight:700;letter-spacing:4px}
-#track{width:min(70vw,320px);height:6px;background:#fff3;border-radius:3px;overflow:hidden}#load #bar{width:0;height:6px;background:#ffd23f;transition:width .4s}
-#load{background:linear-gradient(#0b1030,#3b1c46 45%,#b4474a 75%,#f0965a);justify-content:flex-end;gap:12px;padding-bottom:12vh;box-sizing:border-box;text-align:center}
-#load svg{display:block;margin-bottom:-14px}#star{animation:glow 1.6s infinite}#title{text-shadow:0 4px 18px #000a}#pct{font-size:13px;opacity:.8}#note{max-width:80vw;min-height:40px;font-size:13px;line-height:1.5}
+#load{--gold:#e5bf74;--muted:#aab7ca;inset:0;z-index:20;display:grid;place-items:center;overflow:hidden;color:#f4f2ed;background:radial-gradient(ellipse at 50% 34%,#253653 0,#111d31 36%,#090f1c 76%);transition:opacity .85s,visibility .85s}
+#load::before,#load::after{content:"";position:absolute;inset:-30%;pointer-events:none}
+#load::before{background:radial-gradient(ellipse at 22% 46%,#d89b5330 0,transparent 28%),radial-gradient(ellipse at 79% 31%,#4678ae29 0,transparent 30%);filter:blur(30px);animation:aurora 14s ease-in-out infinite alternate}
+#load::after{inset:0;opacity:.24;background-image:linear-gradient(#b8cee30b 1px,transparent 1px),linear-gradient(90deg,#b8cee30b 1px,transparent 1px);background-size:52px 52px;mask-image:linear-gradient(transparent,#000 20%,#000 82%,transparent)}
+#load .load-top,#load .load-heading,#load .load-tagline,#load .load-meta,#load #track,#load #bar,#load #note,#load .load-footer{position:static}
+#load.done{opacity:0;visibility:hidden;pointer-events:none}
+.load-shell{position:relative;z-index:1;width:min(560px,calc(100vw - 40px));padding:clamp(20px,5vw,42px);box-sizing:border-box;border:1px solid #ffffff1b;border-radius:28px;background:linear-gradient(145deg,#17263bd9,#101a2bd9 58%,#121a27e8);box-shadow:0 28px 100px #0008,inset 0 1px #ffffff12;backdrop-filter:blur(18px);animation:arrive 1s cubic-bezier(.2,.8,.2,1) both}
+.load-top{display:flex;align-items:center;gap:12px;color:#d9e3f0;font-size:11px;font-weight:650;letter-spacing:2px;text-transform:uppercase}
+.load-mark{width:38px;height:38px;display:grid;place-items:center;border:1px solid #e5bf7466;border-radius:12px;color:var(--gold);background:#e5bf7410}
+.load-mark svg{width:23px;height:23px}
+.load-edition{margin-left:auto;color:var(--gold);font:600 10px ui-monospace,monospace;letter-spacing:1px}
+.city-art{display:block;width:100%;height:auto;margin:22px auto 8px;overflow:visible}
+.city-glow{filter:drop-shadow(0 0 12px #f4c87860)}
+.route-dash{stroke-dasharray:6 13;animation:route 16s linear infinite}
+.load-heading{margin-top:4px;font-size:clamp(28px,7vw,42px);font-weight:720;letter-spacing:-1.6px;line-height:1.05}
+.load-heading span{color:var(--gold)}
+.load-tagline{margin-top:10px;color:var(--muted);font-size:13px;letter-spacing:.2px}
+#track{height:5px;margin-top:27px;border-radius:8px;overflow:hidden;background:#ffffff16;box-shadow:inset 0 1px 2px #0008}
+#load #bar{width:0;height:100%;border-radius:8px;background:linear-gradient(90deg,#c99454,#f2d594 55%,#fff0bd);box-shadow:0 0 16px #f0c579aa;transition:width .45s cubic-bezier(.2,.7,.2,1)}
+.load-meta{display:flex;align-items:center;justify-content:space-between;margin-top:12px;color:var(--muted);font-size:11px;letter-spacing:.35px}
+#pct{color:var(--gold);font:650 12px ui-monospace,monospace}
+#note{position:static;max-width:100%;min-height:38px;margin-top:19px;color:#f0e2c6;font-size:12px;line-height:1.55}
+.load-footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid #ffffff12;color:#7f91a9;font-size:9px;letter-spacing:1.35px}
+.load-live{width:6px;height:6px;border-radius:50%;background:#a9d6ad;box-shadow:0 0 10px #9ee7a4;animation:live 1.8s ease-in-out infinite}
+@keyframes arrive{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes aurora{to{transform:translate3d(3%,-2%,0) scale(1.08);opacity:.72}}
+@keyframes route{to{stroke-dashoffset:-190}}
+@keyframes live{50%{opacity:.35;box-shadow:0 0 2px #9ee7a4}}
+@media(max-width:480px){.load-shell{border-radius:22px;padding:22px}.city-art{margin:18px auto 4px}.load-tagline{font-size:12px}.load-footer{font-size:8px;letter-spacing:1px}}
+@media(max-height:620px){.load-shell{padding:18px 24px}.city-art{height:120px;margin:12px auto 2px}.load-heading{font-size:30px}#track{margin-top:17px}#note{min-height:28px;margin-top:10px}.load-footer{margin-top:8px;padding-top:9px}}
+@media(prefers-reduced-motion:reduce){#load::before,.load-shell,.route-dash,.load-live{animation:none!important}#load,#load #bar{transition:none}}
 *{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 </style>
-<div id="load"><svg viewBox="0 0 320 130" width="min(86vw,420px)">
-<path fill="#12060a" d="M0 130V100h20V70h6V55l8-30 8 30v15h6v30h22V92h8v8h14V60h-4l14-42 14 42h-4v40h20V84q-12-8-3-22l9-14 9 14q9 14-3 22v16h16V66l10-26 10 26v34h18V92h8v8h20V70h6V48l9-28 9 28v22h6v30h14v30z"/>
-<path id="star" fill="#ff2d3f" d="M42 9l3 8h8l-6 5 2 8-7-5-7 5 2-8-6-5h8z"/></svg>
-<div id="title">МОСКВА 1:1</div><div id="track"><div id="bar"></div></div><div id="pct">0%</div><div id="note">Строим город…</div></div>
+<div id="load" aria-label="Загрузка интерактивной карты Москвы" aria-busy="true">
+  <section class="load-shell" aria-label="Загрузка интерактивной карты Москвы">
+    <div class="load-top">
+      <span class="load-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 20V11l4-3 4 3v9M12 20V7l4-3 4 3v13M2 20h20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 13h2m5-3h2m-2 4h2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></span>
+      <span>Городской атлас</span><span class="load-edition">МОСКВА · 1:1</span>
+    </div>
+    <svg class="city-art" viewBox="0 0 480 190" role="img" aria-label="Силуэт Москвы на фоне карты">
+      <defs>
+        <linearGradient id="skyline" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f0d093" stop-opacity=".85"/><stop offset="1" stop-color="#c88c58" stop-opacity=".15"/></linearGradient>
+        <linearGradient id="river" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#81b7cf" stop-opacity="0"/><stop offset=".5" stop-color="#8ec6dc" stop-opacity=".66"/><stop offset="1" stop-color="#81b7cf" stop-opacity="0"/></linearGradient>
+        <radialGradient id="halo"><stop stop-color="#e8bd7770"/><stop offset="1" stop-color="#e8bd7700"/></radialGradient>
+      </defs>
+      <ellipse cx="244" cy="128" rx="195" ry="70" fill="url(#halo)"/>
+      <g fill="none" stroke="#a9c5df" stroke-opacity=".15" stroke-width="1">
+        <path d="M0 56h480M0 100h480M0 146h480M55 0v190M145 0v190M335 0v190M425 0v190"/>
+        <path d="M-20 142 122 67l112 59 103-75 164 83M-10 159l143-75 105 63 104-78 158 85"/>
+      </g>
+      <path d="M0 159c80-22 99 17 161-1s83-21 130-4 95-18 189-1v37H0Z" fill="url(#river)" opacity=".55"/>
+      <g class="city-glow" fill="url(#skyline)" stroke="#f1d49b" stroke-opacity=".54" stroke-width="1.2">
+        <path d="M17 151v-27h15v-16h5l5-25 5 25h5v16h13v-34h-5l11-30 11 30h-5v61Z"/>
+        <path d="M88 151v-31h17v-20h7V83h6V68h6v15h6v17h7v20h14v-25l8-19 8 19v56Z"/>
+        <path d="M168 151v-27h18v-17h11v-15l8-12 8 12v15h13v-31l10-29 10 29v31h12v17h16v27Z"/>
+        <path d="M284 151v-35h14V96h9V79h7V53h7V35h7v18h7v26h7v17h9v20h14v-32l9-22 9 22v45h19v-25h10v-16l7-21 7 21v16h10v25h13v25Z"/>
+      </g>
+      <path d="M0 159c80-22 99 17 161-1s83-21 130-4 95-18 189-1" fill="none" stroke="#8fd0e8" stroke-opacity=".8" stroke-width="1.5"/>
+      <path class="route-dash" d="M28 142c51-39 91 17 143-24s80 18 123-18 86 31 152-10" fill="none" stroke="#f4cb7f" stroke-opacity=".85" stroke-width="1.4"/>
+      <circle cx="294" cy="100" r="3" fill="#ffe1a1"/><circle cx="294" cy="100" r="8" fill="none" stroke="#ffe1a1" stroke-opacity=".45"/>
+    </svg>
+    <div class="load-heading">Москва <span>1:1</span></div>
+    <div class="load-tagline">Исследуйте город, квартал за кварталом</div>
+    <div id="track" role="progressbar" aria-label="Загрузка кварталов" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="bar"></div></div>
+    <div class="load-meta"><span id="loadstate" role="status" aria-live="polite">Подключаем карту города</span><span id="pct">0%</span></div>
+    <div id="note">Загружаем улицы и здания…</div>
+    <div class="load-footer"><span class="load-live"></span><span>OPENSTREETMAP</span><span>·</span><span>ДАННЫЕ ГОРОДА ОБНОВЛЯЮТСЯ ПРИ СБОРКЕ</span></div>
+  </section>
+</div>
 <div id="vig"></div><div id="hud" class="glass" role="status" aria-live="polite" hidden></div><div id="osm">© участники OpenStreetMap</div>
 <input id="q" placeholder="Адрес в Москве" enterkeyhint="search" autocomplete="street-address" aria-label="Адрес в Москве"><button id="menu" aria-label="Открыть меню" aria-controls="nav" aria-expanded="false">☰</button>
 <button id="Space" aria-label="Поднять камеру">▲</button><button id="KeyC" aria-label="Опустить камеру">▼</button><canvas id="map" width="150" height="150" role="img" aria-label="Мини-карта Москвы"></canvas>
 <div id="joy"><div id="knob"></div></div>
 <nav id="nav" class="glass"><div id="sub"></div><div class="row"></div></nav>
-<script>addEventListener('error', e => { const d = document.createElement('div'); d.style.top = '45%'; d.textContent = 'Ошибка: ' + e.message + ' ' + (e.lineno || ''); document.body.append(d); document.getElementById('load').classList.add('done'); }, { once: true });
-setTimeout(() => document.getElementById('load').classList.add('done'), 40000);</script>
+<script>addEventListener('error', e => { const d = document.createElement('div'); d.style.top = '45%'; d.textContent = 'Ошибка: ' + e.message + ' ' + (e.lineno || ''); document.body.append(d); const l = document.getElementById('load'); l.setAttribute('aria-busy', 'false'); l.classList.add('done'); }, { once: true });
+setTimeout(() => { const l = document.getElementById('load'); l.setAttribute('aria-busy', 'false'); l.classList.add('done'); }, 40000);</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="./src/main.js?v=1106"></script>
+<script type="module" src="./src/main.js?v=1108"></script>

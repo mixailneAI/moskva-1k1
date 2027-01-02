@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { uniqueBuildingOutlines } from './data.js?v=1106';
-import { facades } from './textures.js?v=1106';
-import { H } from './terrain.js?v=1106';
+import { uniqueBuildingOutlines } from './data.js?v=1108';
+import { facades } from './textures.js?v=1108';
+import { H } from './terrain.js?v=1108';
 
 const autumnU = { value: 0 };
 export const night = { value: 0 }, snow = { value: 0 }, tick = { value: 0 };
@@ -349,7 +349,10 @@ export async function build(items) {
   }
   group.userData.signs = signs.filter(s => s.x !== undefined);
   for (const list of [houses, flat]) if (list.length) group.add(new THREE.Mesh(mergeGeometries(list), mat));
-  group.children.forEach((m, i) => { m.receiveShadow = true; m.castShadow = i === 0 && houses.length > 0; });
+  group.children.forEach((m, i) => {
+    m.castShadow = i === 0 && houses.length > 0;
+    m.receiveShadow = i !== 0;
+  });
   for (let i = trees.length; i--;) if (blocked(...trees[i])) trees.splice(i, 1);
   if (trees.length) {
     const m = new THREE.InstancedMesh(tree, leaves, trees.length), d = new THREE.Object3D();
